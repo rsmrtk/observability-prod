@@ -1,0 +1,32 @@
+name: build-demo-api
+on:
+  push:
+    branches: [main]
+    paths: ["app/demo-api/**"]
+permissions:
+  id-token: write   # OIDC у AWS, статичних ключів немає
+  contents: write   # оновити тег образу в gitops
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: eu-north-1
+      - id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+      - name: Build and push
+        env:
+          REPO: ${{ steps.ecr.outputs.registry }}/prod-sim/demo-api
+        run: |
+          TAG="${GITHUB_SHA::12}"
+          docker build -t "$REPO:$TAG" app/demo-api
+          docker push "$REPO:$TAG"
+          sed -i "s|^  tag: .*|  tag: \"$TAG\"|" k8s/charts/demo-api/values.yaml
+      - name: Commit new tag
+        run: |
+          git config user.name "ci"
+          git config user.email "ci@users.noreply.github.com"
+          git commit -am "demo-api: image ${GITHUB_SHA::12}" && git push

@@ -1,0 +1,18 @@
+# App-of-apps: один Application, який розгортає все з gitops/apps.
+# __REPO_URL__ підставляє scripts/gitops.sh з `git remote get-url origin`.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: root
+  namespace: argocd
+  finalizers: [resources-finalizer.argocd.argoproj.io]
+spec:
+  project: default
+  source:
+    repoURL: __REPO_URL__
+    targetRevision: main
+    path: gitops/apps
+    directory: {recurse: true}
+  destination: {server: https://kubernetes.default.svc, namespace: argocd}
+  syncPolicy:
+    automated: {prune: true, selfHeal: true}

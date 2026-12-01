@@ -1,0 +1,35 @@
+# ApplicationSet: три середовища з паритетом (один чарт, різні values лише по env).
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: demo-api
+  namespace: argocd
+spec:
+  generators:
+    - list:
+        elements:
+          - {env: dev,   replicas: "1", errorRate: "0"}
+          - {env: stage, replicas: "2", errorRate: "0"}
+          - {env: prod,  replicas: "2", errorRate: "0"}
+  template:
+    metadata:
+      name: demo-api-{{env}}
+    spec:
+      project: default
+      source:
+        repoURL: __REPO_URL__
+        targetRevision: main
+        path: k8s/charts/demo-api
+        helm:
+          parameters:
+            - {name: env, value: "{{env}}"}
+            - {name: replicas, value: "{{replicas}}"}
+            - {name: errorRate, value: "{{errorRate}}"}
+            - {name: image.repository, value: __ECR_URL__}
+            - {name: db.host, value: __RDS_HOST__}
+            - {name: db.secretKey, value: __RDS_SECRET__}
+          valueFiles: [values.yaml]
+      destination: {server: https://kubernetes.default.svc, namespace: "demo-{{env}}"}
+      syncPolicy:
+        automated: {prune: true, selfHeal: true}
+        syncOptions: [CreateNamespace=false]
