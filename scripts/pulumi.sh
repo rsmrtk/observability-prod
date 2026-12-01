@@ -39,6 +39,8 @@ up_layer() {
     ( cd projects/30-cluster && pulumi config set --stack "$STACK" --path cluster.adminCidr "${IP}/32" )
   fi
   ( cd "projects/$1" && pulumi up --stack "$STACK" --yes --skip-preview )
+  if [ "$1" = "20-data" ]; then ../scripts/images.sh; fi
+  if [ "$1" = "50-apps" ]; then ../scripts/workloads-extra.sh; fi
   if [ "$1" = "30-cluster" ]; then aws eks update-kubeconfig --region "$AWS_REGION" --name "$NAME" --alias "$NAME" >/dev/null; fi
 }
 

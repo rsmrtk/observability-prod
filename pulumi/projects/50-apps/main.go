@@ -205,6 +205,89 @@ func main() {
 			}
 		}
 
+		// ---- Навантаження: MLflow, Airflow, demo-api (залежать від RDS, ECR, S3 з шару даних) ----
+		secretName := data.RdsSecretArn.ApplyT(func(a string) string {
+			i := strings.Index(a, "secret:")
+			if i < 0 || len(a) < i+14 {
+				return a
+			}
+			n := a[i+7:]
+			return n[:len(n)-7] // відкинути суфікс -XXXXXX
+		}).(pulumi.StringOutput)
+
+		esoDeps := []pulumi.Resource{rel["external-secrets"]}
+		tmpl := func(file string) pulumi.StringOutput {
+			raw, rerr := os.ReadFile(filepath.Join(root, file))
+			if rerr != nil {
+				panic(rerr)
+			}
+			return pulumi.All(data.RdsEndpoint, secretName, data.EcrMlflowURL, data.BucketNames["mlflow"]).ApplyT(func(v []interface{}) string {
+				t := string(raw)
+				t = strings.ReplaceAll(t, "__RDS_ENDPOINT__", v[0].(string))
+				t = strings.ReplaceAll(t, "__RDS_SECRET_NAME__", v[1].(string))
+				t = strings.ReplaceAll(t, "__ECR_MLFLOW__", v[2].(string))
+				t = strings.ReplaceAll(t, "__MLFLOW_BUCKET__", v[3].(string))
+				return t
+			}).(pulumi.StringOutput)
+		}
+
+		mlflow, err := yamlv2.NewConfigGroup(ctx, "mlflow", &yamlv2.ConfigGroupArgs{Yaml: tmpl("k8s/templates/mlflow.yaml")},
+			p, pulumi.DependsOn(append(esoDeps, nss["mlflow"])))
+		if err != nil {
+			return err
+		}
+		_ = mlflow
+
+		airSecrets, err := yamlv2.NewConfigGroup(ctx, "airflow-secrets", &yamlv2.ConfigGroupArgs{Yaml: tmpl("k8s/templates/airflow-secrets.yaml")},
+			p, pulumi.DependsOn(append(esoDeps, nss["airflow"])))
+		if err != nil {
+			return err
+		}
+		dag, err := os.ReadFile(filepath.Join(root, "k8s/dags/hello_prod_sim.py"))
+		if err != nil {
+			return err
+		}
+		dagCM, err := corev1.NewConfigMap(ctx, "airflow-dags", &corev1.ConfigMapArgs{
+			Metadata: &metav1.ObjectMetaArgs{Name: pulumi.String("airflow-dags"), Namespace: pulumi.String("airflow")},
+			Data:     pulumi.StringMap{"hello_prod_sim.py": pulumi.String(string(dag))},
+		}, p, pulumi.DependsOn([]pulumi.Resource{nss["airflow"]}))
+		if err != nil {
+			return err
+		}
+		raw, err := os.ReadFile(filepath.Join(root, "k8s/values/data/airflow.yaml"))
+		if err != nil {
+			return err
+		}
+		var av map[string]interface{}
+		if err := yaml.Unmarshal(raw, &av); err != nil {
+			return err
+		}
+		avals := pulumi.Map{}
+		for k, v := range av {
+			avals[k] = toInput(v)
+		}
+		if _, err = helmv3.NewRelease(ctx, "airflow", &helmv3.ReleaseArgs{
+			Name: pulumi.String("airflow"), Chart: pulumi.String("airflow"), Version: pulumi.String("1.22.0"), Namespace: pulumi.String("airflow"),
+			RepositoryOpts: &helmv3.RepositoryOptsArgs{Repo: pulumi.String("https://airflow.apache.org")}, Values: avals, Timeout: pulumi.Int(900),
+		}, p, pulumi.DependsOn([]pulumi.Resource{airSecrets, dagCM})); err != nil {
+			return err
+		}
+
+		// demo-api в трьох середовищах з паритетом: один чарт, різниться лише env/replicas
+		for env, replicas := range map[string]int{"dev": 1, "stage": 2, "prod": 2} {
+			vals := pulumi.Map{
+				"env": pulumi.String(env), "replicas": pulumi.Int(replicas),
+				"image": pulumi.Map{"repository": data.EcrDemoURL, "tag": pulumi.String("v1")},
+				"db":    pulumi.Map{"host": data.RdsEndpoint, "secretKey": secretName},
+			}
+			if _, err = helmv3.NewRelease(ctx, "demo-api-"+env, &helmv3.ReleaseArgs{
+				Name: pulumi.String("demo-api"), Chart: pulumi.String(filepath.Join(root, "k8s/charts/demo-api")), Namespace: pulumi.String("demo-" + env),
+				Values: vals, Timeout: pulumi.Int(600),
+			}, p, pulumi.DependsOn([]pulumi.Resource{rel["argo-rollouts"], rel["external-secrets"], nss["demo-"+env]})); err != nil {
+				return err
+			}
+		}
+
 		ctx.Export("namespaces", pulumi.ToStringArray(keys(nsNames)))
 		return nil
 	})
