@@ -8,7 +8,18 @@
       <excludeFolder url="file://$MODULE_DIR$/infra/20-data/.terraform" />
       <excludeFolder url="file://$MODULE_DIR$/infra/30-cluster/.terraform" />
       <excludeFolder url="file://$MODULE_DIR$/infra/40-patroni/.terraform" />
+      <excludeFolder url="file://$MODULE_DIR$/infra/bootstrap/.terraform" />
+      <excludeFolder url="file://$MODULE_DIR$/infra/live/prod/eu-north-1/apps/.terraform" />
+      <excludeFolder url="file://$MODULE_DIR$/infra/live/prod/eu-north-1/cluster/.terraform" />
+      <excludeFolder url="file://$MODULE_DIR$/infra/live/prod/eu-north-1/data/.terraform" />
+      <excludeFolder url="file://$MODULE_DIR$/infra/live/prod/eu-north-1/network/.terraform" />
+      <excludeFolder url="file://$MODULE_DIR$/infra/live/prod/eu-north-1/patroni/.terraform" />
       <excludeFolder url="file://$MODULE_DIR$/infra/ml-ns-tf/.terraform" />
+      <excludeFolder url="file://$MODULE_DIR$/infra/modules/bastion-ssm/.terraform" />
+      <excludeFolder url="file://$MODULE_DIR$/infra/modules/encrypted-bucket/.terraform" />
+      <excludeFolder url="file://$MODULE_DIR$/infra/modules/github-oidc-role/.terraform" />
+      <excludeFolder url="file://$MODULE_DIR$/infra/modules/pod-identity-role/.terraform" />
+      <excludeFolder url="file://$MODULE_DIR$/infra/modules/postgres-rds/.terraform" />
     </content>
     <orderEntry type="inheritedJdk" />
     <orderEntry type="sourceFolder" forTests="false" />
