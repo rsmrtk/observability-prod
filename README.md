@@ -23,19 +23,20 @@
 
 ## Статус (2026-12-01)
 
-Працює зараз на AWS: стенд, піднятий Terraform за СТАРОЮ структурою (до цього рефакторингу). Нова структура Terraform і весь Pulumi на ньому ще не застосовувались.
+Працює зараз на AWS: СТАРИЙ стенд (Terraform, стара структура). Pulumi-стенд ще не піднято: його ресурси мають ті самі імена (RDS, EKS, ECR, GitHub OIDC), тому спершу треба знести старий.
 
 | Що | Стан |
 |---|---|
 | Pulumi: збірка, `go vet`, 9 unit-тестів (mocks) | пройдено |
-| Pulumi `00-bootstrap` і `10-network`: `pulumi preview` | пройдено (11 і 28 ресурсів) |
-| Pulumi `20-data` … `50-apps` | збираються, preview не міг виконатись: потрібні outputs піднятих нижніх шарів |
-| Terraform: нова структура, `validate` усіх коренів і модулів, `terraform test` модуля | пройдено |
-| Старий стенд (Terraform, стара структура): EKS, OTel, Airflow, MLflow, Kubeflow, Patroni | піднято й перевірено раніше |
-| `make up` на Pulumi, `make down` + `verify-clean` | НЕ запускались |
-| GitHub Actions (обидва воркфлоу) | написані, не запускались |
+| Pulumi `00-bootstrap` на живому AWS: бакет стану, KMS, бюджет, міграція стану в S3 | виконано (11 ресурсів, стан у S3) |
+| Pulumi `10-network`: `preview` | пройдено (28 ресурсів), не застосовано |
+| Pulumi `20-data` … `50-apps` (MLflow, Airflow, demo-api, Helm-аддони, OTel) | збираються; ніколи не запускались |
+| Образи й Kubeflow (`scripts/images.sh`, `workloads-extra.sh`) | написані; Kubeflow так само ставився на старому стенді вручну |
+| Terraform: `validate` усіх коренів і модулів, `terraform test` | пройдено |
+| `make up` / `make down` + `verify-clean` на Pulumi | НЕ запускались |
+| GitHub Actions | написані, не запускались |
 
-Перехід зі старого стенда на Pulumi = знести поточний стенд (`make tf-down` потребує старих шляхів, тому простіше вручну) і виконати `make pulumi-bootstrap && make up`. Це ~25 хв.
+Перехід: `make tf-down` не працює зі старим кодом, тому знесення старого стенду робиться з git (`git worktree add /tmp/old-stand fdcb16c && cd /tmp/old-stand && make down`), далі `make up`.
 
 ## Команди
 

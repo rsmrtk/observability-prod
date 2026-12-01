@@ -1,9 +1,1 @@
-config:
-  aws:region: eu-north-1
-  prod-sim-bootstrap:base:
-    name: prod-sim
-    region: eu-north-1
-    env: prod
-    owner: me
-    org: organization
-encryptionsalt: v1:C2JkgRvpRYI=:v1:SVwxAFVUiTJvMLid:rHe+ONT7pZzDhr/9/wSa9dRbkNyMxw==
+encryptionsalt: v1:VGr0sWCL+OM=:v1:6CL5ScuZePgvfm9t:gC8FOC6wdQa1PsGs7z9HLctlR0iQig==

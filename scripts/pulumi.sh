@@ -12,7 +12,8 @@ BUCKET="${NAME}-pulumi-state-${ACCOUNT}"
 KMS_PROVIDER="awskms://alias/${NAME}-pulumi?region=${AWS_REGION}"
 LAYERS=(10-network 20-data 30-cluster 40-patroni 50-apps)
 
-login_s3() { export PULUMI_BACKEND_URL="s3://${BUCKET}?region=${AWS_REGION}&awssdk=v2"; unset PULUMI_CONFIG_PASSPHRASE || true; }
+# Стек bootstrap не має секретів і використовує passphrase-провайдер; решта стеків: KMS (passphrase для них ігнорується)
+login_s3() { export PULUMI_BACKEND_URL="s3://${BUCKET}?region=${AWS_REGION}&awssdk=v2" PULUMI_CONFIG_PASSPHRASE="${PULUMI_CONFIG_PASSPHRASE:-prod-sim-local-only}"; }
 login_local() { mkdir -p .state; export PULUMI_BACKEND_URL="file://$PWD/.state" PULUMI_CONFIG_PASSPHRASE="${PULUMI_CONFIG_PASSPHRASE:-prod-sim-local-only}"; }
 
 bootstrap() {
@@ -22,7 +23,7 @@ bootstrap() {
   # Міграція стану bootstrap у створений ним бакет (стан стану: курка й яйце розв'язані один раз)
   ( cd projects/00-bootstrap && pulumi stack export --stack "$STACK" --file /tmp/bootstrap-state.json )
   login_s3
-  ( cd projects/00-bootstrap && { pulumi stack select "$STACK" 2>/dev/null || pulumi stack init "$STACK" --secrets-provider "$KMS_PROVIDER"; } \
+  ( cd projects/00-bootstrap && { pulumi stack select "$STACK" 2>/dev/null || pulumi stack init "$STACK"; } \
       && pulumi stack import --stack "$STACK" --file /tmp/bootstrap-state.json )
   rm -f /tmp/bootstrap-state.json
   echo "bootstrap: стан у s3://${BUCKET}"
