@@ -6,16 +6,16 @@
 
 | Шар | Що | Стан |
 |---|---|---|
-| 1 | Мережа, bastion SSM, RDS, KMS, S3, ECR, OIDC, бюджет | піднято і перевірено |
-| 2 | EKS на spot, LBC, autoscaler, ESO, NetworkPolicy, PSS | піднято і перевірено |
-| 3 | Argo CD, ApplicationSet, чарт, CI | лише написано, не запускалось |
-| 4 | OTel, Tempo, Loki, Prometheus, SLO | лише написано, не запускалось |
-| 5 | Airflow, MLflow, Kubeflow, Pulumi, pgvector | не почато |
-| 6 | RDS Multi-AZ, Patroni | не почато |
+| 1 | Мережа, bastion SSM, RDS, KMS, S3, ECR, OIDC, бюджет | піднято, перевірено |
+| 2 | EKS на spot, LBC, autoscaler, ESO, NetworkPolicy, PSS | піднято, перевірено |
+| 3 | Helm-чарт demo-api, Rollouts canary, Argo CD | чарт і canary перевірені через Helm; Argo CD встановлено, app-of-apps НЕ запускався (потрібен push у GitHub) |
+| 4 | OTel агент і gateway, Tempo, Loki, Prometheus, SLO, burn-rate | піднято, перевірено: FastBurn спрацював за ~4 хв при 30% помилок |
+| 5 | Airflow (KubernetesExecutor), MLflow, Kubeflow Pipelines, pgvector | піднято, перевірено: DAG success, run у MLflow з артефактом у S3, KFP-пайплайн logs AUC у MLflow |
+| 6 | Patroni+etcd+HAProxy на EC2 через Ansible | піднято: db2 Leader, db1 Replica streaming; RTO ще не мірялось |
+| IaC | Pulumi Go: ML-шар застосовано, AWS-мережа лише preview | див. pulumi/README.md |
 
-Перевірено живим запуском: state-бакет, VPC, SSM-доступ до bastion без публічного IP, RDS (шифрований, не публічний), OIDC trust, 3 spot-ноди, Pod Identity, ESO синхронізує секрет RDS, default-deny NetworkPolicy блокує egress при відкритому DNS. Terraform validate проходить для всіх чотирьох стеків.
-
-Не перевірено: Argo CD, Rollouts, GitHub Actions, весь шар 4. Манифести пройшли лише синтаксичну перевірку YAML. Шар 4 не встановлено.
+Не зроблено: GitHub Actions (не запускався), `make up` для шарів 3-6 одною командою, прогін `make down` з `verify-clean.sh`, RDS Multi-AZ вправа, GPU на kind, окремі файли по кожній вправі.
+Cache-server Kubeflow вилучено: його cert-approval падає на цьому EKS.
 
 ## Команди
 
