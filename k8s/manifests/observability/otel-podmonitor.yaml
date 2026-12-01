@@ -9,4 +9,4 @@ spec:
   selector:
     matchLabels: {app.kubernetes.io/managed-by: opentelemetry-operator}
   podMetricsEndpoints:
-    - {port: monitoring, path: /metrics}
+    - {port: metrics, path: /metrics}

@@ -1,0 +1,28 @@
+# Перевірка циклу: run + param + metric + artifact через tracking-сервер (артефакт іде в S3)
+apiVersion: batch/v1
+kind: Job
+metadata: {name: mlflow-smoke, namespace: mlflow}
+spec:
+  backoffLimit: 0
+  template:
+    spec:
+      restartPolicy: Never
+      securityContext: {runAsNonRoot: true, runAsUser: 10001, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: smoke
+          image: 886312445846.dkr.ecr.eu-north-1.amazonaws.com/prod-sim/mlflow:3.5.1-r3
+          command: ["python", "-c"]
+          args:
+            - |
+              import mlflow, os, tempfile
+              mlflow.set_tracking_uri("http://mlflow.mlflow:5000")
+              mlflow.set_experiment("smoke")
+              with mlflow.start_run() as r:
+                  mlflow.log_param("lr", 0.01)
+                  mlflow.log_metric("auc", 0.93)
+                  p = os.path.join(tempfile.mkdtemp(), "model.txt")
+                  open(p, "w").write("hello artifact")
+                  mlflow.log_artifact(p)
+                  print("RUN", r.info.run_id, r.info.artifact_uri)
+          env: [{name: HOME, value: /tmp}]
+          securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}

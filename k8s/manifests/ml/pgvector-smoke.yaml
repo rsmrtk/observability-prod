@@ -1,0 +1,30 @@
+apiVersion: batch/v1
+kind: Job
+metadata: {name: pgvector-smoke, namespace: mlflow}
+spec:
+  backoffLimit: 0
+  template:
+    spec:
+      restartPolicy: Never
+      securityContext: {runAsNonRoot: true, runAsUser: 70, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: psql
+          image: public.ecr.aws/docker/library/postgres:17-alpine
+          command: ["sh", "-c"]
+          args:
+            - |
+              export PGSSLMODE=require
+              psql -h prod-sim.c7kgim0087np.eu-north-1.rds.amazonaws.com -U $DB_USER -d mlflow -v ON_ERROR_STOP=1 <<'SQL'
+              create extension if not exists vector;
+              drop table if exists docs;
+              create table docs(id serial primary key, title text, emb vector(3));
+              insert into docs(title, emb) values
+                ('kubernetes pods','[1,0,0]'), ('postgres failover','[0,1,0]'), ('k8s deployments','[0.9,0.1,0]');
+              create index on docs using hnsw (emb vector_cosine_ops);
+              select extversion from pg_extension where extname='vector';
+              select title, round((emb <=> '[1,0.05,0]')::numeric,4) as cosine_distance from docs order by emb <=> '[1,0.05,0]' limit 3;
+              SQL
+          env:
+            - {name: DB_USER, valueFrom: {secretKeyRef: {name: rds-master, key: username}}}
+            - {name: PGPASSWORD, valueFrom: {secretKeyRef: {name: rds-master, key: password}}}
+          securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}

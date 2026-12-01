@@ -9,6 +9,10 @@ spec:
   mode: statefulset            # statefulset потрібен для PVC під чергу
   replicas: 1                  # tail sampling вимагає всіх спанів одного трейса в одній репліці
   image: otel/opentelemetry-collector-contrib:0.164.0
+  podSecurityContext:
+    fsGroup: 10001          # без цього persistent queue: permission denied на PVC
+    runAsUser: 10001
+    runAsNonRoot: true
   resources:
     requests: {cpu: 100m, memory: 256Mi}
     limits: {memory: 768Mi}

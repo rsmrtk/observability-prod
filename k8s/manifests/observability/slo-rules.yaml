@@ -45,12 +45,12 @@ spec:
     - name: otel-collector-health
       rules:
         - alert: OtelExportFailing
-          expr: sum(rate(otelcol_exporter_send_failed_spans_total[5m])) > 0
+          expr: sum(rate(otelcol_exporter_send_failed_spans[5m])) + sum(rate(otelcol_exporter_send_failed_metric_points[5m])) + sum(rate(otelcol_exporter_send_failed_log_records[5m])) > 0
           for: 5m
           labels: {severity: ticket}
           annotations: {summary: "OTel gateway не може відправити спани в бекенд"}
         - alert: OtelSpansDropped
-          expr: sum(rate(otelcol_processor_dropped_spans_total[5m])) > 0 or sum(rate(otelcol_receiver_refused_spans_total[5m])) > 0
+          expr: sum(rate(otelcol_receiver_refused_spans[5m])) + sum(rate(otelcol_receiver_refused_metric_points[5m])) + sum(rate(otelcol_receiver_refused_log_records[5m])) > 0
           for: 5m
           labels: {severity: ticket}
           annotations: {summary: "OTel відкидає спани (memory_limiter або черга)"}

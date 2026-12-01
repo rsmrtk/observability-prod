@@ -36,4 +36,4 @@ kubectl apply -f k8s/manifests/observability/otel-rbac.yaml
 echo ">> Колектори і інструментація"
 kubectl apply -f otel/gateway.yaml -f otel/agent.yaml -f otel/instrumentation.yaml
 kubectl apply -f k8s/manifests/observability/slo-rules.yaml -f k8s/manifests/observability/otel-podmonitor.yaml
-echo ">> Готово. Grafana: kubectl -n observability port-forward svc/kps-grafana 3000:80 (admin / prod-sim-local)"
+echo ">> Готово. Grafana: kubectl -n observability port-forward svc/kps-grafana 3000:80 (пароль: kubectl -n observability get secret kps-grafana -o jsonpath={.data.admin-password} | base64 -d)"

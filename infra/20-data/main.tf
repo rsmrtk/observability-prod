@@ -291,3 +291,19 @@ output "rds_secret_arn" {
 output "github_role_arn" {
   value = aws_iam_role.github.arn
 }
+
+# Образ MLflow з psycopg2 і boto3 (офіційний образ без драйвера Postgres)
+resource "aws_ecr_repository" "mlflow" {
+  name                 = "${var.name}/mlflow"
+  image_tag_mutability = "MUTABLE"
+  force_delete         = true
+
+  encryption_configuration {
+    encryption_type = "KMS"
+    kms_key         = aws_kms_key.data.arn
+  }
+}
+
+output "ecr_mlflow_url" {
+  value = aws_ecr_repository.mlflow.repository_url
+}

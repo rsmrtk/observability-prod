@@ -1,0 +1,73 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: mlflow, namespace: mlflow}
+---
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata: {name: rds-master, namespace: mlflow}
+spec:
+  refreshInterval: 1h
+  secretStoreRef: {kind: ClusterSecretStore, name: aws-secrets-manager}
+  target: {name: rds-master}
+  data:
+    - {secretKey: username, remoteRef: {key: "rds!db-bba48590-9469-49d7-b706-9fd921a9c29d", property: username}}
+    - {secretKey: password, remoteRef: {key: "rds!db-bba48590-9469-49d7-b706-9fd921a9c29d", property: password}}
+---
+# Створює БД mlflow і розширення pgvector (ідемпотентно)
+apiVersion: batch/v1
+kind: Job
+metadata: {name: mlflow-dbinit, namespace: mlflow}
+spec:
+  backoffLimit: 4
+  template:
+    spec:
+      restartPolicy: OnFailure
+      securityContext: {runAsNonRoot: true, runAsUser: 70, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: psql
+          image: public.ecr.aws/docker/library/postgres:17-alpine
+          command: ["sh", "-c"]
+          args:
+            - |
+              export PGSSLMODE=require
+              psql -h prod-sim.c7kgim0087np.eu-north-1.rds.amazonaws.com -U $DB_USER -d postgres -tc "select 1 from pg_database where datname='mlflow'" | grep -q 1 || psql -h prod-sim.c7kgim0087np.eu-north-1.rds.amazonaws.com -U $DB_USER -d postgres -c "create database mlflow"
+              psql -h prod-sim.c7kgim0087np.eu-north-1.rds.amazonaws.com -U $DB_USER -d postgres -c "create extension if not exists vector"
+          env:
+            - {name: DB_USER, valueFrom: {secretKeyRef: {name: rds-master, key: username}}}
+            - {name: PGPASSWORD, valueFrom: {secretKeyRef: {name: rds-master, key: password}}}
+          securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: mlflow, namespace: mlflow, labels: {app: mlflow}}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: mlflow}}
+  template:
+    metadata: {labels: {app: mlflow}}
+    spec:
+      serviceAccountName: mlflow
+      securityContext: {runAsNonRoot: true, runAsUser: 10001, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: mlflow
+          image: 886312445846.dkr.ecr.eu-north-1.amazonaws.com/prod-sim/mlflow:3.5.1-r3
+          command: ["sh", "-c"]
+          args:
+            - |
+              ENC=$(python -c 'import os,urllib.parse as u;print(u.quote(os.environ["DB_PASS"],safe=""))')
+              exec mlflow server --host 0.0.0.0 --port 5000 --backend-store-uri "postgresql://$DB_USER:$ENC@prod-sim.c7kgim0087np.eu-north-1.rds.amazonaws.com:5432/mlflow?sslmode=require" --artifacts-destination s3://prod-sim-mlflow-886312445846 --serve-artifacts --allowed-hosts "*"
+          env:
+            - {name: DB_USER, valueFrom: {secretKeyRef: {name: rds-master, key: username}}}
+            - {name: DB_PASS, valueFrom: {secretKeyRef: {name: rds-master, key: password}}}
+            - {name: AWS_DEFAULT_REGION, value: eu-north-1}
+          ports: [{containerPort: 5000, name: http}]
+          readinessProbe: {httpGet: {path: /health, port: http}, periodSeconds: 10, initialDelaySeconds: 15}
+          resources: {requests: {cpu: 100m, memory: 384Mi}, limits: {memory: 768Mi}}
+          securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: mlflow, namespace: mlflow}
+spec:
+  selector: {app: mlflow}
+  ports: [{name: http, port: 5000, targetPort: http}]

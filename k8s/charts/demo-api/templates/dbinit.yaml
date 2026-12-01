@@ -1,0 +1,32 @@
+# PreSync-хук Argo CD (і звичайний Job при helm install): схема демо-сервісу, ідемпотентно.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: demo-api-dbinit
+  annotations:
+    argocd.argoproj.io/hook: PreSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+spec:
+  backoffLimit: 4
+  template:
+    metadata:
+      labels: {app: demo-api-dbinit}
+    spec:
+      restartPolicy: OnFailure
+      securityContext: {runAsNonRoot: true, runAsUser: 70, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: psql
+          image: public.ecr.aws/docker/library/postgres:17-alpine
+          command: ["sh", "-c"]
+          args:
+            - >-
+              psql "host={{ .Values.db.host }} dbname={{ .Values.db.name }} user=$DB_USER sslmode=require"
+              -v ON_ERROR_STOP=1 -c "create table if not exists items(id serial primary key, name text not null)"
+          env:
+            - name: DB_USER
+              valueFrom: {secretKeyRef: {name: {{ .Values.db.secretName }}, key: username}}
+            - name: PGPASSWORD
+              valueFrom: {secretKeyRef: {name: {{ .Values.db.secretName }}, key: password}}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
