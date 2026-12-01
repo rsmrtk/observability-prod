@@ -1,3 +1,0 @@
-name: ml-namespaces
-runtime: go
-description: Namespace-ресурси ML-платформи на Pulumi (Go), двійник infra/ml-ns-tf

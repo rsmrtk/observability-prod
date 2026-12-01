@@ -1,0 +1,4 @@
+config:
+  aws:region: eu-north-1
+  prod-sim-apps:base: {name: prod-sim, region: eu-north-1, env: prod, owner: me, org: organization}
+  prod-sim-apps:apps: {repoRoot: ../../..}

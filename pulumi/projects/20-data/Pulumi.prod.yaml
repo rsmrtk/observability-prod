@@ -1,0 +1,9 @@
+config:
+  aws:region: eu-north-1
+  prod-sim-data:base: {name: prod-sim, region: eu-north-1, env: prod, owner: me, org: organization}
+  prod-sim-data:data:
+    githubRepo: rsmrtk/observability-prod
+    dbClass: db.t4g.micro
+    dbMultiAz: false
+    dbProtect: false   # на стенді false, щоб make down працював; у проді true
+    telemetryTtlDays: 3

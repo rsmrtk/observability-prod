@@ -1,0 +1,59 @@
+# preview на PR (роль лише на читання), up після merge в main (окрема роль + environment-approve)
+name: pulumi
+on:
+  pull_request:
+    paths: ["pulumi/**", "k8s/**", "otel/**"]
+  push:
+    branches: [main]
+    paths: ["pulumi/**", "k8s/**", "otel/**"]
+permissions:
+  id-token: write
+  contents: read
+  pull-requests: write
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version-file: pulumi/go.mod }
+      - run: cd pulumi && go vet ./... && go test -count=1 ./tests/...
+  preview:
+    if: github.event_name == 'pull_request'
+    needs: test
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        layer: [10-network, 20-data, 30-cluster, 40-patroni, 50-apps]
+      fail-fast: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version-file: pulumi/go.mod }
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.PULUMI_PLAN_ROLE_ARN }}   # лише читання
+          aws-region: eu-north-1
+      - uses: pulumi/actions@v6
+        with:
+          command: preview
+          stack-name: prod
+          work-dir: pulumi/projects/${{ matrix.layer }}
+          cloud-url: s3://${{ vars.PULUMI_STATE_BUCKET }}?region=eu-north-1&awssdk=v2
+          comment-on-pr: true
+  up:
+    if: github.event_name == 'push'
+    needs: test
+    runs-on: ubuntu-latest
+    environment: prod        # ручне підтвердження в налаштуваннях environment
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version-file: pulumi/go.mod }
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.PULUMI_APPLY_ROLE_ARN }}
+          aws-region: eu-north-1
+      - run: ./scripts/pulumi.sh up
+        env:
+          PULUMI_BACKEND_URL: s3://${{ vars.PULUMI_STATE_BUCKET }}?region=eu-north-1&awssdk=v2

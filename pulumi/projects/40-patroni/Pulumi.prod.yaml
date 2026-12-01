@@ -1,0 +1,3 @@
+config:
+  aws:region: eu-north-1
+  prod-sim-patroni:base: {name: prod-sim, region: eu-north-1, env: prod, owner: me, org: organization}

@@ -1,0 +1,3 @@
+name: prod-sim-patroni
+runtime: go
+description: Шар 3a. Три EC2 під Patroni+etcd+HAProxy. Налаштовує Ansible через SSM (make patroni).

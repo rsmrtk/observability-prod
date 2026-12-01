@@ -1,0 +1,9 @@
+config:
+  aws:region: eu-north-1
+  prod-sim-network:base:
+    name: prod-sim
+    region: eu-north-1
+    env: prod
+    owner: me
+    org: organization
+encryptionsalt: v1:rnTBRyWeo2c=:v1:MQ7xwwJPFypaikDd:SZjfAknk3QDR2ELWmZsMcETUQrZCig==

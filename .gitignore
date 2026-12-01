@@ -8,7 +8,6 @@
 kubeconfig*
 *.log
 .DS_Store
-pulumi/**/Pulumi.*.yaml
 pulumi/**/node_modules/
 pulumi/**/venv/
 __pycache__/

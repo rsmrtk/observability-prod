@@ -1,0 +1,3 @@
+name: prod-sim-apps
+runtime: go
+description: Шар 4. Усе в кластері: namespaces, політики, Helm-аддони. Змінюється найчастіше.

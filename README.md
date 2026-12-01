@@ -2,30 +2,56 @@
 
 Навчальний стенд, що симулює прод на AWS (eu-north-1): EKS, OpenTelemetry, GitOps, дані. Мета: ламати й міряти.
 
+Основний інструмент: **Pulumi (Go)**. Terraform лишається двійником тієї самої архітектури для порівняння.
+
+## Архітектура: шари за життєвим циклом
+
+Кожен шар має свій state/stack. Нижні шари змінюються рідко. Верхні читають outputs нижніх, не навпаки.
+
+| Шар | Pulumi (`pulumi/projects`) | Terraform (`infra/live/prod/eu-north-1`) | Що |
+|---|---|---|---|
+| 0 | `00-bootstrap` | `infra/bootstrap` | бакет стану, KMS для секретів, бюджет. Створюється раз |
+| 1 | `10-network` | `network` | VPC, NAT, S3 endpoint, flow logs, bastion за SSM |
+| 2a | `20-data` | `data` | CMK, S3, ECR, RDS, GitHub OIDC. Живе довше за кластер |
+| 2b | `30-cluster` | `cluster` | EKS, spot-вузли, addons, Pod Identity |
+| 3 | `40-patroni` | `patroni` | 3 EC2 під Patroni+etcd+HAProxy (Ansible через SSM) |
+| 4 | `50-apps` | `apps` | namespaces, політики, Helm-аддони, OTel, SLO |
+
+Патерни Pulumi: `ComponentResource` з типізованими Args (`pkg/components`), типізований конфіг із валідацією на старті (`pkg/config`), `StackReference` лише через типізовані обгортки (`pkg/refs`), `Protect` на критичному, `IgnoreChanges` на ami і desiredSize, unit-тести з `pulumi.WithMocks` (`pulumi/tests`).
+
+Патерни Terraform: малі плоскі модулі без вкладених викликів (`infra/modules`), провайдери лише в root, `default_tags`, залежності між шарами через SSM Parameter Store (не `remote_state`), окремі директорії замість workspaces, файли за доменом, `terraform test` для модуля, OPA-політики (`infra/policies`), tflint, trivy, Renovate, нічний drift-detect у CI.
+
 ## Статус (2026-12-01)
 
-| Шар | Що | Стан |
-|---|---|---|
-| 1 | Мережа, bastion SSM, RDS, KMS, S3, ECR, OIDC, бюджет | піднято, перевірено |
-| 2 | EKS на spot, LBC, autoscaler, ESO, NetworkPolicy, PSS | піднято, перевірено |
-| 3 | Helm-чарт demo-api, Rollouts canary, Argo CD | чарт і canary перевірені через Helm; Argo CD встановлено, app-of-apps НЕ запускався (потрібен push у GitHub) |
-| 4 | OTel агент і gateway, Tempo, Loki, Prometheus, SLO, burn-rate | піднято, перевірено: FastBurn спрацював за ~4 хв при 30% помилок |
-| 5 | Airflow (KubernetesExecutor), MLflow, Kubeflow Pipelines, pgvector | піднято, перевірено: DAG success, run у MLflow з артефактом у S3, KFP-пайплайн logs AUC у MLflow |
-| 6 | Patroni+etcd+HAProxy на EC2 через Ansible | піднято: db2 Leader, db1 Replica streaming; RTO ще не мірялось |
-| IaC | Pulumi Go: ML-шар застосовано, AWS-мережа лише preview | див. pulumi/README.md |
+Працює зараз на AWS: стенд, піднятий Terraform за СТАРОЮ структурою (до цього рефакторингу). Нова структура Terraform і весь Pulumi на ньому ще не застосовувались.
 
-Не зроблено: GitHub Actions (не запускався), `make up` для шарів 3-6 одною командою, прогін `make down` з `verify-clean.sh`, RDS Multi-AZ вправа, GPU на kind, окремі файли по кожній вправі.
-Cache-server Kubeflow вилучено: його cert-approval падає на цьому EKS.
+| Що | Стан |
+|---|---|
+| Pulumi: збірка, `go vet`, 9 unit-тестів (mocks) | пройдено |
+| Pulumi `00-bootstrap` і `10-network`: `pulumi preview` | пройдено (11 і 28 ресурсів) |
+| Pulumi `20-data` … `50-apps` | збираються, preview не міг виконатись: потрібні outputs піднятих нижніх шарів |
+| Terraform: нова структура, `validate` усіх коренів і модулів, `terraform test` модуля | пройдено |
+| Старий стенд (Terraform, стара структура): EKS, OTel, Airflow, MLflow, Kubeflow, Patroni | піднято й перевірено раніше |
+| `make up` на Pulumi, `make down` + `verify-clean` | НЕ запускались |
+| GitHub Actions (обидва воркфлоу) | написані, не запускались |
+
+Перехід зі старого стенда на Pulumi = знести поточний стенд (`make tf-down` потребує старих шляхів, тому простіше вручну) і виконати `make pulumi-bootstrap && make up`. Це ~25 хв.
 
 ## Команди
 
-    make up-infra   # шари 1-2
-    make down       # знести все (крім state-бакета) і перевірити, що нічого не лишилось
-    make nuke       # те саме + state-бакет і бюджет
+    make pulumi-bootstrap   # раз: бакет стану Pulumi + KMS + бюджет
+    make up                 # мережа, дані, EKS, Patroni EC2, аддони (Pulumi)
+    make patroni            # налаштувати Patroni через Ansible
+    make down               # знести все і перевірити, що нічого не лишилось
+    make test               # go vet + unit-тести
+    make tf-lint tf-test    # Terraform: validate і terraform test
 
 ## Пастки
 
-- NLB/ALB і томи створює Kubernetes, а не Terraform. Тому `down` спершу запускає `scripts/teardown-k8s.sh`.
+- NLB/ALB і томи створює Kubernetes, а не IaC. `down` спершу запускає `scripts/teardown-k8s.sh`.
+- Не застосовуй Pulumi й Terraform одночасно: імена й теги збігаються.
 - NetworkPolicy у режимі standard діє не одразу на новий под.
 - Бюджет DAILY підтримує лише ACTUAL-сповіщення.
-- `verify-clean.sh` ще не проганяли після реального `make down`.
+- Docker Hub з деяких мереж віддає чужий TLS-сертифікат: образи беремо з `public.ecr.aws`.
+- SQLAlchemy 2.1 ламає MLflow 3.5.1: у `app/mlflow/Dockerfile` запінено `<2.1`.
+- `pulumi.sh` для `20-data` і далі потребує піднятих нижніх шарів (StackReference).

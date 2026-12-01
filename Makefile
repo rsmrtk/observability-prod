@@ -4,74 +4,89 @@ export AWS_DEFAULT_REGION := $(AWS_REGION)
 export NAME ?= prod-sim
 
 ACCOUNT := $(shell aws sts get-caller-identity --query Account --output text 2>/dev/null)
-STATE_BUCKET := $(NAME)-tfstate-$(ACCOUNT)
-export TF_VAR_state_bucket := $(STATE_BUCKET)
+TF_STATE_BUCKET := $(NAME)-tfstate-$(ACCOUNT)
 export TF_VAR_admin_cidr := $(shell curl -fsS https://checkip.amazonaws.com 2>/dev/null | tr -d '\n')/32
 
 TF := terraform
-INIT = $(TF) init -input=false -reconfigure -backend-config="bucket=$(STATE_BUCKET)" >/dev/null
+LIVE := infra/live/prod/eu-north-1
+TF_INIT = $(TF) init -input=false -reconfigure -backend-config=backend.hcl -backend-config="bucket=$(TF_STATE_BUCKET)" >/dev/null
 
-.PHONY: help up up-infra down nuke status kubeconfig addons verify-clean bootstrap network data cluster
+.PHONY: help up down nuke status verify-clean test pulumi-bootstrap pulumi-preview patroni \
+        tf-bootstrap tf-up tf-down tf-nuke tf-test tf-lint
 
 help:
-	@echo "make up-infra     шари 1-2: bootstrap, мережа, дані, EKS, аддони"
-	@echo "make up           усе (шари 1-2 + GitOps/OTel/дані, якщо ввімкнено)"
-	@echo "make down         знести все, окрім state-бакета, і перевірити, що нічого не лишилось"
-	@echo "make nuke         down + знести state-бакет і бюджет"
-	@echo "make status       короткий стан кластера"
+	@echo "Основний шлях: Pulumi (Go), шари в pulumi/projects. Terraform: двійник (make tf-*)"
+	@echo "make pulumi-bootstrap  один раз: бакет стану, KMS, бюджет (стан мігрує в S3)"
+	@echo "make up                усі шари Pulumi: мережа, дані, EKS, Patroni EC2, аддони"
+	@echo "make patroni           налаштувати Patroni через Ansible (після make up)"
+	@echo "make down              знести все (зворотний порядок) і перевірити, що нічого не лишилось"
+	@echo "make nuke              down + знести стан і бюджет"
+	@echo "make test              go vet + unit-тести компонентів (mocks)"
+	@echo "make pulumi-preview    preview шарів без залежностей"
+	@echo "make status            короткий стан кластера"
 
-# ---- Шар 1: bootstrap, мережа, дані ----
-bootstrap:
-	cd infra/00-bootstrap && $(TF) init -input=false >/dev/null && $(TF) apply -input=false -auto-approve
+# ================= Pulumi (основний) =================
+pulumi-bootstrap:
+	./scripts/pulumi.sh bootstrap
 
-network:
-	cd infra/10-network && $(INIT) && $(TF) apply -input=false -auto-approve
+up:
+	./scripts/pulumi.sh up
 
-data:
-	cd infra/20-data && $(INIT) && $(TF) apply -input=false -auto-approve
+pulumi-preview:
+	./scripts/pulumi.sh preview
 
-# ---- Шар 2: кластер і аддони ----
-cluster:
-	cd infra/30-cluster && $(INIT) && $(TF) apply -input=false -auto-approve
+test:
+	cd pulumi && go vet ./... && go test -count=1 ./tests/...
 
-kubeconfig:
-	aws eks update-kubeconfig --region $(AWS_REGION) --name $(NAME) --alias $(NAME)
-
-addons:
-	./scripts/addons.sh
-
-up-infra: bootstrap network data cluster kubeconfig addons
-
-up: up-infra
-	./scripts/gitops.sh
+# Ansible через SSM: інвентар з outputs стеку 40-patroni
+patroni:
+	./scripts/gen-inventory.sh
+	cd ansible && ansible-galaxy collection install -r requirements.yml >/dev/null && \
+	  OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES SSM_BUCKET=$$(cd ../pulumi/projects/20-data && PULUMI_BACKEND_URL="s3://$(NAME)-pulumi-state-$(ACCOUNT)?region=$(AWS_REGION)&awssdk=v2" pulumi stack output bucketName-airflow --stack prod) \
+	  ansible-playbook playbooks/site.yml
 
 status:
 	@kubectl get nodes -o wide
 	@kubectl get pods -A --no-headers | awk '{print $$4}' | sort | uniq -c
 
-# ---- Знесення ----
 down:
-	./scripts/teardown-k8s.sh
-	-cd infra/40-patroni && $(INIT) && $(TF) destroy -input=false -auto-approve -var ssm_bucket=$(NAME)-airflow-$(ACCOUNT)
-	-cd infra/30-cluster && $(INIT) && $(TF) destroy -input=false -auto-approve
-	-cd infra/20-data && $(INIT) && $(TF) destroy -input=false -auto-approve
-	-cd infra/10-network && $(INIT) && $(TF) destroy -input=false -auto-approve
+	./scripts/pulumi.sh down
 	./scripts/verify-clean.sh
 
 nuke: down
-	cd infra/00-bootstrap && $(TF) init -input=false >/dev/null && $(TF) destroy -input=false -auto-approve
+	./scripts/pulumi.sh down 00-bootstrap
 	./scripts/verify-clean.sh --final
 
 verify-clean:
 	./scripts/verify-clean.sh
 
-# ---- Шар 6: Patroni + etcd + HAProxy на EC2 (db1, db2, mon1) ----
-patroni-infra:
-	cd infra/40-patroni && $(INIT) && $(TF) apply -input=false -auto-approve -var ssm_bucket=$(NAME)-airflow-$(ACCOUNT)
+# ================= Terraform (двійник; НЕ застосовувати одночасно з Pulumi) =================
+# Порядок шарів: bootstrap, network, data, cluster, patroni (кожен зі своїм state)
+tf-bootstrap:
+	cd infra/bootstrap && $(TF) init -input=false >/dev/null && $(TF) apply -input=false -auto-approve
 
-patroni: patroni-infra
-	./scripts/gen-inventory.sh
-	cd ansible && ansible-galaxy collection install -r requirements.yml >/dev/null && SSM_BUCKET=$(NAME)-airflow-$(ACCOUNT) ansible-playbook playbooks/site.yml
+tf-up: tf-bootstrap
+	@for l in network data cluster; do \
+	  echo ">> $$l"; (cd $(LIVE)/$$l && $(TF_INIT) && $(TF) apply -input=false -auto-approve) || exit 1; \
+	done
 
-patroni-down:
-	cd infra/40-patroni && $(INIT) && $(TF) destroy -input=false -auto-approve -var ssm_bucket=$(NAME)-airflow-$(ACCOUNT)
+tf-down:
+	./scripts/teardown-k8s.sh
+	-cd $(LIVE)/patroni && $(TF_INIT) && $(TF) destroy -input=false -auto-approve
+	-cd $(LIVE)/cluster && $(TF_INIT) && $(TF) destroy -input=false -auto-approve
+	-cd $(LIVE)/data    && $(TF_INIT) && $(TF) destroy -input=false -auto-approve
+	-cd $(LIVE)/network && $(TF_INIT) && $(TF) destroy -input=false -auto-approve
+	./scripts/verify-clean.sh
+
+tf-nuke: tf-down
+	cd infra/bootstrap && $(TF) init -input=false >/dev/null && $(TF) destroy -input=false -auto-approve
+	./scripts/verify-clean.sh --final
+
+tf-test:
+	cd infra/modules/encrypted-bucket && $(TF) init -backend=false -input=false >/dev/null && $(TF) test
+
+tf-lint:
+	$(TF) fmt -check -recursive infra
+	@for d in $$(find infra/live infra/modules -name versions.tf -not -path '*/.terraform/*' -exec dirname {} \;); do \
+	  (cd $$d && $(TF) init -backend=false -input=false >/dev/null && TF_VAR_admin_cidr=1.2.3.4/32 $(TF) validate -no-color | head -1) || exit 1; \
+	done

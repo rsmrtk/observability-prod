@@ -1,0 +1,9 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended"],
+  "enabledManagers": ["terraform", "gomod", "github-actions", "helm-values"],
+  "packageRules": [
+    { "matchManagers": ["terraform"], "groupName": "terraform providers and modules" },
+    { "matchManagers": ["gomod"], "groupName": "pulumi sdks", "matchPackagePatterns": ["pulumi"] }
+  ]
+}

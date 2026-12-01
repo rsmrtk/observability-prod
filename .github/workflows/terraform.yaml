@@ -1,0 +1,45 @@
+# Terraform-двійник: fmt, validate, tflint, trivy, plan із policy-перевіркою; нічний drift
+name: terraform
+on:
+  pull_request:
+    paths: ["infra/**"]
+  schedule:
+    - cron: "0 3 * * *"   # нічний drift-detect
+permissions:
+  id-token: write
+  contents: read
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+      - run: terraform fmt -check -recursive infra
+      - uses: terraform-linters/setup-tflint@v4
+      - run: cd infra && tflint --init --config=.tflint.hcl && tflint --recursive --config=$PWD/.tflint.hcl
+      - uses: aquasecurity/trivy-action@0.28.0
+        with: { scan-type: config, scan-ref: infra, severity: HIGH,CRITICAL, exit-code: "1" }
+      - run: cd infra/modules/encrypted-bucket && terraform init -backend=false && terraform test
+  plan:
+    needs: lint
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        layer: [network, data, cluster, patroni]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.TF_PLAN_ROLE_ARN }}   # лише читання
+          aws-region: eu-north-1
+      - name: plan (exit code 2 = drift/зміни)
+        working-directory: infra/live/prod/eu-north-1/${{ matrix.layer }}
+        env:
+          TF_VAR_admin_cidr: 203.0.113.1/32
+        run: |
+          terraform init -backend-config=backend.hcl -backend-config="bucket=${{ vars.TF_STATE_BUCKET }}"
+          terraform plan -detailed-exitcode -out=plan.out || test $? -eq 2
+          terraform show -json plan.out > plan.json
+      - uses: open-policy-agent/conftest-action@v1
+        with: { files: "infra/live/prod/eu-north-1/${{ matrix.layer }}/plan.json", policy: infra/policies }

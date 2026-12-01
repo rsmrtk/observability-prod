@@ -1,3 +1,0 @@
-name: prod-sim-aws
-runtime: go
-description: Двійник infra/10-network і 20-data на Pulumi Go. Terraform лишається основним; цей стек НЕ застосовувати поверх нього
