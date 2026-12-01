@@ -7,6 +7,8 @@
       <excludeFolder url="file://$MODULE_DIR$/infra/10-network/.terraform" />
       <excludeFolder url="file://$MODULE_DIR$/infra/20-data/.terraform" />
       <excludeFolder url="file://$MODULE_DIR$/infra/30-cluster/.terraform" />
+      <excludeFolder url="file://$MODULE_DIR$/infra/40-patroni/.terraform" />
+      <excludeFolder url="file://$MODULE_DIR$/infra/ml-ns-tf/.terraform" />
     </content>
     <orderEntry type="inheritedJdk" />
     <orderEntry type="sourceFolder" forTests="false" />

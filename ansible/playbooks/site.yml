@@ -1,0 +1,7 @@
+---
+- {name: Base, hosts: all, become: true, roles: [common]}
+- {name: "etcd (db1, db2, mon1 = quorum of 3)", hosts: "db:monitoring", become: true, roles: [etcd]}
+- {name: PostgreSQL + Patroni, hosts: db, become: true, roles: [patroni]}
+- {name: HAProxy (single entry point), hosts: monitoring, become: true, roles: [haproxy]}
+- {name: Exporters, hosts: all, become: true, roles: [node_exporter]}
+- {name: Postgres exporter, hosts: db, become: true, roles: [postgres_exporter]}

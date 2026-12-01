@@ -1,0 +1,28 @@
+# Airflow 3 на KubernetesExecutor: кожне завдання = окремий под. Метадані в RDS.
+executor: KubernetesExecutor
+useStandardNaming: true
+postgresql: {enabled: false}
+pgbouncer: {enabled: false}
+redis: {enabled: false}
+statsd: {enabled: false}
+data:
+  metadataSecretName: airflow-metadata
+createUserJob: {useHelmHooks: false, applyCustomEnv: false}
+migrateDatabaseJob: {useHelmHooks: false}
+serviceAccount: {create: true, name: airflow}
+workers:
+  serviceAccount: {create: true, name: airflow-worker}
+scheduler:
+  resources: {requests: {cpu: 100m, memory: 512Mi}, limits: {memory: 1Gi}}
+apiServer:
+  resources: {requests: {cpu: 100m, memory: 512Mi}, limits: {memory: 1Gi}}
+dagProcessor:
+  resources: {requests: {cpu: 100m, memory: 384Mi}, limits: {memory: 768Mi}}
+triggerer:
+  resources: {requests: {cpu: 50m, memory: 256Mi}, limits: {memory: 512Mi}}
+logs:
+  persistence: {enabled: false}
+volumes:
+  - {name: dags, configMap: {name: airflow-dags}}
+volumeMounts:
+  - {name: dags, mountPath: /opt/airflow/dags/hello_prod_sim.py, subPath: hello_prod_sim.py, readOnly: true}

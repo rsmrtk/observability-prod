@@ -1,0 +1,228 @@
+# PIPELINE DEFINITION
+# Name: train-and-log
+# Inputs:
+#    c: float [Default: 1.0]
+#    n: int [Default: 2000.0]
+#    tracking_uri: str [Default: 'http://mlflow.mlflow:5000']
+components:
+  comp-log-to-mlflow:
+    executorLabel: exec-log-to-mlflow
+    inputDefinitions:
+      parameters:
+        auc:
+          parameterType: NUMBER_DOUBLE
+        c:
+          parameterType: NUMBER_DOUBLE
+        tracking_uri:
+          parameterType: STRING
+    outputDefinitions:
+      parameters:
+        Output:
+          parameterType: STRING
+  comp-make-data:
+    executorLabel: exec-make-data
+    inputDefinitions:
+      parameters:
+        n:
+          parameterType: NUMBER_INTEGER
+    outputDefinitions:
+      artifacts:
+        out:
+          artifactType:
+            schemaTitle: system.Dataset
+            schemaVersion: 0.0.1
+  comp-train:
+    executorLabel: exec-train
+    inputDefinitions:
+      artifacts:
+        data:
+          artifactType:
+            schemaTitle: system.Dataset
+            schemaVersion: 0.0.1
+      parameters:
+        c:
+          defaultValue: 1.0
+          isOptional: true
+          parameterType: NUMBER_DOUBLE
+    outputDefinitions:
+      artifacts:
+        model:
+          artifactType:
+            schemaTitle: system.Model
+            schemaVersion: 0.0.1
+      parameters:
+        Output:
+          parameterType: NUMBER_DOUBLE
+deploymentSpec:
+  executors:
+    exec-log-to-mlflow:
+      container:
+        args:
+        - --executor_input
+        - '{{$}}'
+        - --function_to_execute
+        - log_to_mlflow
+        command:
+        - sh
+        - -c
+        - "\nif ! [ -x \"$(command -v pip)\" ]; then\n    python3 -m ensurepip ||\
+          \ python3 -m ensurepip --user || apt-get install python3-pip\nfi\n\nPIP_DISABLE_PIP_VERSION_CHECK=1\
+          \ python3 -m pip install --quiet --no-warn-script-location 'mlflow-skinny==3.5.1'\
+          \  &&  python3 -m pip install --quiet --no-warn-script-location 'kfp==2.14.3'\
+          \ '--no-deps' 'typing-extensions>=3.7.4,<5; python_version<\"3.9\"' && \"\
+          $0\" \"$@\"\n"
+        - sh
+        - -ec
+        - 'program_path=$(mktemp -d)
+
+
+          printf "%s" "$0" > "$program_path/ephemeral_component.py"
+
+          _KFP_RUNTIME=true python3 -m kfp.dsl.executor_main                         --component_module_path                         "$program_path/ephemeral_component.py"                         "$@"
+
+          '
+        - "\nimport kfp\nfrom kfp import dsl\nfrom kfp.dsl import *\nfrom typing import\
+          \ *\n\ndef log_to_mlflow(auc: float, c: float, tracking_uri: str) -> str:\n\
+          \    import mlflow\n    mlflow.set_tracking_uri(tracking_uri)\n    mlflow.set_experiment(\"\
+          kfp-demo\")\n    with mlflow.start_run() as r:\n        mlflow.log_param(\"\
+          C\", c)\n        mlflow.log_metric(\"auc\", auc)\n        return r.info.run_id\n\
+          \n"
+        image: public.ecr.aws/docker/library/python:3.12-slim
+    exec-make-data:
+      container:
+        args:
+        - --executor_input
+        - '{{$}}'
+        - --function_to_execute
+        - make_data
+        command:
+        - sh
+        - -c
+        - "\nif ! [ -x \"$(command -v pip)\" ]; then\n    python3 -m ensurepip ||\
+          \ python3 -m ensurepip --user || apt-get install python3-pip\nfi\n\nPIP_DISABLE_PIP_VERSION_CHECK=1\
+          \ python3 -m pip install --quiet --no-warn-script-location 'scikit-learn==1.5.2'\
+          \ 'pandas==2.2.3'  &&  python3 -m pip install --quiet --no-warn-script-location\
+          \ 'kfp==2.14.3' '--no-deps' 'typing-extensions>=3.7.4,<5; python_version<\"\
+          3.9\"' && \"$0\" \"$@\"\n"
+        - sh
+        - -ec
+        - 'program_path=$(mktemp -d)
+
+
+          printf "%s" "$0" > "$program_path/ephemeral_component.py"
+
+          _KFP_RUNTIME=true python3 -m kfp.dsl.executor_main                         --component_module_path                         "$program_path/ephemeral_component.py"                         "$@"
+
+          '
+        - "\nimport kfp\nfrom kfp import dsl\nfrom kfp.dsl import *\nfrom typing import\
+          \ *\n\ndef make_data(n: int, out: dsl.Output[dsl.Dataset]):\n    import\
+          \ pandas as pd\n    from sklearn.datasets import make_classification\n \
+          \   X, y = make_classification(n_samples=n, n_features=8, random_state=7)\n\
+          \    df = pd.DataFrame(X); df[\"y\"] = y\n    df.to_csv(out.path, index=False)\n\
+          \n"
+        image: public.ecr.aws/docker/library/python:3.12-slim
+    exec-train:
+      container:
+        args:
+        - --executor_input
+        - '{{$}}'
+        - --function_to_execute
+        - train
+        command:
+        - sh
+        - -c
+        - "\nif ! [ -x \"$(command -v pip)\" ]; then\n    python3 -m ensurepip ||\
+          \ python3 -m ensurepip --user || apt-get install python3-pip\nfi\n\nPIP_DISABLE_PIP_VERSION_CHECK=1\
+          \ python3 -m pip install --quiet --no-warn-script-location 'scikit-learn==1.5.2'\
+          \ 'pandas==2.2.3' 'joblib==1.4.2'  &&  python3 -m pip install --quiet --no-warn-script-location\
+          \ 'kfp==2.14.3' '--no-deps' 'typing-extensions>=3.7.4,<5; python_version<\"\
+          3.9\"' && \"$0\" \"$@\"\n"
+        - sh
+        - -ec
+        - 'program_path=$(mktemp -d)
+
+
+          printf "%s" "$0" > "$program_path/ephemeral_component.py"
+
+          _KFP_RUNTIME=true python3 -m kfp.dsl.executor_main                         --component_module_path                         "$program_path/ephemeral_component.py"                         "$@"
+
+          '
+        - "\nimport kfp\nfrom kfp import dsl\nfrom kfp.dsl import *\nfrom typing import\
+          \ *\n\ndef train(data: dsl.Input[dsl.Dataset], model: dsl.Output[dsl.Model],\
+          \ c: float = 1.0) -> float:\n    import joblib, pandas as pd\n    from sklearn.linear_model\
+          \ import LogisticRegression\n    from sklearn.model_selection import train_test_split\n\
+          \    from sklearn.metrics import roc_auc_score\n    df = pd.read_csv(data.path)\n\
+          \    Xtr, Xte, ytr, yte = train_test_split(df.drop(columns=\"y\"), df[\"\
+          y\"], random_state=7)\n    m = LogisticRegression(C=c, max_iter=500).fit(Xtr,\
+          \ ytr)\n    joblib.dump(m, model.path)\n    return float(roc_auc_score(yte,\
+          \ m.predict_proba(Xte)[:, 1]))\n\n"
+        image: public.ecr.aws/docker/library/python:3.12-slim
+pipelineInfo:
+  name: train-and-log
+root:
+  dag:
+    tasks:
+      log-to-mlflow:
+        cachingOptions:
+          enableCache: true
+        componentRef:
+          name: comp-log-to-mlflow
+        dependentTasks:
+        - train
+        inputs:
+          parameters:
+            auc:
+              taskOutputParameter:
+                outputParameterKey: Output
+                producerTask: train
+            c:
+              componentInputParameter: c
+            tracking_uri:
+              componentInputParameter: tracking_uri
+        taskInfo:
+          name: log-to-mlflow
+      make-data:
+        cachingOptions:
+          enableCache: true
+        componentRef:
+          name: comp-make-data
+        inputs:
+          parameters:
+            n:
+              componentInputParameter: n
+        taskInfo:
+          name: make-data
+      train:
+        cachingOptions:
+          enableCache: true
+        componentRef:
+          name: comp-train
+        dependentTasks:
+        - make-data
+        inputs:
+          artifacts:
+            data:
+              taskOutputArtifact:
+                outputArtifactKey: out
+                producerTask: make-data
+          parameters:
+            c:
+              componentInputParameter: c
+        taskInfo:
+          name: train
+  inputDefinitions:
+    parameters:
+      c:
+        defaultValue: 1.0
+        isOptional: true
+        parameterType: NUMBER_DOUBLE
+      n:
+        defaultValue: 2000.0
+        isOptional: true
+        parameterType: NUMBER_INTEGER
+      tracking_uri:
+        defaultValue: http://mlflow.mlflow:5000
+        isOptional: true
+        parameterType: STRING
+schemaVersion: 2.1.0
+sdkVersion: kfp-2.14.3

@@ -1,0 +1,46 @@
+# Managed by Ansible (roles/haproxy)
+global
+    log /dev/log local0
+    maxconn 500
+    user haproxy
+    group haproxy
+    daemon
+
+defaults
+    log global
+    mode tcp
+    option tcplog
+    timeout connect 5s
+    timeout client 30m
+    timeout server 30m
+    retries 2
+
+# Clients write here: only the node Patroni reports as primary answers 200 on /primary
+listen postgres_primary
+    bind *:{{ haproxy_primary_port }}
+    option httpchk GET /primary
+    http-check expect status 200
+    default-server inter 2s fall 3 rise 2 on-marked-down shutdown-sessions
+{% for h in groups['db'] %}
+    server {{ h }} {{ hostvars[h].lab_ip }}:5432 check port {{ patroni_rest_port }}
+{% endfor %}
+
+# Read-only traffic: replicas only
+listen postgres_replicas
+    bind *:{{ haproxy_replica_port }}
+    balance roundrobin
+    option httpchk GET /replica
+    http-check expect status 200
+    default-server inter 2s fall 3 rise 2 on-marked-down shutdown-sessions
+{% for h in groups['db'] %}
+    server {{ h }} {{ hostvars[h].lab_ip }}:5432 check port {{ patroni_rest_port }}
+{% endfor %}
+
+# Prometheus metrics and the stats page
+frontend stats
+    mode http
+    bind *:{{ haproxy_metrics_port }}
+    http-request use-service prometheus-exporter if { path /metrics }
+    stats enable
+    stats uri /stats
+    stats refresh 5s

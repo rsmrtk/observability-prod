@@ -1,0 +1,41 @@
+---
+- name: Install postgres_exporter
+  ansible.builtin.apt:
+    name: prometheus-postgres-exporter
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Exporter config directory
+  ansible.builtin.file:
+    path: /etc/postgres_exporter
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Extra metric queries
+  ansible.builtin.template:
+    src: queries.yaml.j2
+    dest: /etc/postgres_exporter/queries.yaml
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart postgres_exporter
+
+- name: Exporter connection settings (monitoring role created by Patroni's post-bootstrap script)
+  ansible.builtin.copy:
+    dest: /etc/default/prometheus-postgres-exporter
+    content: |
+      DATA_SOURCE_NAME='postgresql://exporter:{{ pg_exporter_password }}@127.0.0.1:5432/postgres?sslmode=disable'
+      ARGS='--extend.query-path=/etc/postgres_exporter/queries.yaml'
+    owner: root
+    group: root
+    mode: "0600"
+  notify: Restart postgres_exporter
+
+- name: Start postgres_exporter
+  ansible.builtin.service:
+    name: prometheus-postgres-exporter
+    state: started
+    enabled: true

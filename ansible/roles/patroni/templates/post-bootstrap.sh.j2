@@ -1,0 +1,9 @@
+#!/bin/bash
+# Managed by Ansible. Patroni runs this once, on the first primary, right after initdb.
+# $1 is the connection string of the new primary.
+set -euo pipefail
+/usr/lib/postgresql/{{ postgres_version }}/bin/psql "$1" -v ON_ERROR_STOP=1 <<'SQL'
+CREATE ROLE exporter LOGIN PASSWORD '{{ pg_exporter_password }}';
+GRANT pg_monitor TO exporter;
+CREATE ROLE app LOGIN PASSWORD '{{ pg_app_password }}';
+SQL

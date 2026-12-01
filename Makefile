@@ -52,6 +52,7 @@ status:
 # ---- Знесення ----
 down:
 	./scripts/teardown-k8s.sh
+	-cd infra/40-patroni && $(INIT) && $(TF) destroy -input=false -auto-approve -var ssm_bucket=$(NAME)-airflow-$(ACCOUNT)
 	-cd infra/30-cluster && $(INIT) && $(TF) destroy -input=false -auto-approve
 	-cd infra/20-data && $(INIT) && $(TF) destroy -input=false -auto-approve
 	-cd infra/10-network && $(INIT) && $(TF) destroy -input=false -auto-approve
@@ -63,3 +64,14 @@ nuke: down
 
 verify-clean:
 	./scripts/verify-clean.sh
+
+# ---- Шар 6: Patroni + etcd + HAProxy на EC2 (db1, db2, mon1) ----
+patroni-infra:
+	cd infra/40-patroni && $(INIT) && $(TF) apply -input=false -auto-approve -var ssm_bucket=$(NAME)-airflow-$(ACCOUNT)
+
+patroni: patroni-infra
+	./scripts/gen-inventory.sh
+	cd ansible && ansible-galaxy collection install -r requirements.yml >/dev/null && SSM_BUCKET=$(NAME)-airflow-$(ACCOUNT) ansible-playbook playbooks/site.yml
+
+patroni-down:
+	cd infra/40-patroni && $(INIT) && $(TF) destroy -input=false -auto-approve -var ssm_bucket=$(NAME)-airflow-$(ACCOUNT)

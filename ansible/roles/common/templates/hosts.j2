@@ -1,0 +1,3 @@
+{% for h in groups['all'] %}
+{{ hostvars[h].lab_ip }} {{ h }}.{{ lab_domain }} {{ h }}
+{% endfor %}

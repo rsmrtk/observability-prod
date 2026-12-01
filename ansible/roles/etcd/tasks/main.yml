@@ -1,0 +1,55 @@
+---
+- name: Install etcd
+  ansible.builtin.apt:
+    name:
+      - etcd-server
+      - etcd-client
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Data directory
+  ansible.builtin.file:
+    path: "/var/lib/etcd/{{ inventory_hostname }}"
+    state: directory
+    owner: etcd
+    group: etcd
+    mode: "0700"
+
+- name: Cluster configuration
+  ansible.builtin.template:
+    src: etcd.default.j2
+    dest: /etc/default/etcd
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart etcd
+
+- name: Apply the config now (the package starts a single-node instance on install)
+  ansible.builtin.meta: flush_handlers
+
+- name: Start etcd (all members start together; the first one waits for quorum)
+  ansible.builtin.service:
+    name: etcd
+    state: started
+    enabled: true
+
+- name: Wait for the client port
+  ansible.builtin.wait_for:
+    host: "{{ lab_ip }}"
+    port: 2379
+    timeout: 60
+
+- name: Check cluster health (once)
+  ansible.builtin.command: etcdctl --endpoints={{ etcd_endpoints }} endpoint health
+  vars:
+    etcd_endpoints: >-
+      {{ etcd_members | map('extract', hostvars, 'lab_ip') | map('regex_replace', '^(.*)$', 'http://\1:2379') | join(',') }}
+  environment:
+    ETCDCTL_API: "3"
+  register: etcd_health
+  changed_when: false
+  retries: 10
+  delay: 3
+  until: etcd_health.rc == 0
+  run_once: true

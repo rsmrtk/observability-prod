@@ -12,3 +12,7 @@ pulumi/**/Pulumi.*.yaml
 pulumi/**/node_modules/
 pulumi/**/venv/
 __pycache__/
+.state/
+ml-namespaces/venv/
+
+.state/

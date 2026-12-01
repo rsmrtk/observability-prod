@@ -1,0 +1,116 @@
+---
+- name: Install postgresql-common first, so it can be told not to create a default cluster
+  ansible.builtin.apt:
+    name:
+      - postgresql-common
+      - python3-venv
+      - python3-pip
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Do not create a default 'main' cluster (Patroni owns the data directory)
+  ansible.builtin.lineinfile:
+    path: /etc/postgresql-common/createcluster.conf
+    regexp: '^#?create_main_cluster'
+    line: create_main_cluster = false
+
+- name: PGDG signing key
+  ansible.builtin.get_url:
+    url: https://www.postgresql.org/media/keys/ACCC4CF8.asc
+    dest: /etc/apt/keyrings/postgresql.asc
+    mode: "0644"
+
+- name: PGDG apt repository
+  ansible.builtin.apt_repository:
+    repo: "deb [signed-by=/etc/apt/keyrings/postgresql.asc] https://apt.postgresql.org/pub/repos/apt {{ ansible_facts['distribution_release'] }}-pgdg main"
+    filename: pgdg
+    state: present
+
+- name: Install PostgreSQL
+  ansible.builtin.apt:
+    name:
+      - "postgresql-{{ postgres_version }}"
+      - "postgresql-client-{{ postgres_version }}"
+    state: present
+    update_cache: true
+
+- name: The packaged postgresql service must not run; Patroni starts PostgreSQL itself
+  ansible.builtin.service:
+    name: postgresql
+    state: stopped
+    enabled: false
+
+- name: Patroni in a virtualenv (pinned)
+  ansible.builtin.pip:
+    name: "patroni[etcd3,psycopg3]=={{ patroni_version }}"
+    virtualenv: /opt/patroni
+    virtualenv_command: python3 -m venv
+
+- name: Directories
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: "{{ item.owner }}"
+    group: "{{ item.owner }}"
+    mode: "{{ item.mode }}"
+  loop:
+    - { path: /etc/patroni, owner: postgres, mode: "0750" }
+    - { path: "/var/lib/postgresql/{{ postgres_version }}", owner: postgres, mode: "0755" }
+
+- name: Post-bootstrap script (creates exporter and app roles once, on the first primary)
+  ansible.builtin.template:
+    src: post-bootstrap.sh.j2
+    dest: /etc/patroni/post-bootstrap.sh
+    owner: postgres
+    group: postgres
+    mode: "0700"
+
+- name: Patroni configuration
+  ansible.builtin.template:
+    src: patroni.yml.j2
+    dest: /etc/patroni/patroni.yml
+    owner: postgres
+    group: postgres
+    mode: "0600"
+  notify: Restart patroni
+
+- name: Patroni systemd unit
+  ansible.builtin.template:
+    src: patroni.service.j2
+    dest: /etc/systemd/system/patroni.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify:
+    - Reload systemd
+    - Restart patroni
+
+- name: Apply unit and config changes before starting
+  ansible.builtin.meta: flush_handlers
+
+- name: Start Patroni
+  ansible.builtin.service:
+    name: patroni
+    state: started
+    enabled: true
+
+- name: Wait until PostgreSQL answers through Patroni
+  ansible.builtin.uri:
+    url: "http://{{ lab_ip }}:{{ patroni_rest_port }}/health"
+    status_code: 200
+  register: patroni_health
+  retries: 40
+  delay: 5
+  until: patroni_health.status == 200
+
+- name: Cluster state
+  ansible.builtin.command: /opt/patroni/bin/patronictl -c /etc/patroni/patroni.yml list
+  register: patroni_list
+  changed_when: false
+  run_once: true
+
+- name: Show cluster state
+  ansible.builtin.debug:
+    msg: "{{ patroni_list.stdout_lines }}"
+  run_once: true

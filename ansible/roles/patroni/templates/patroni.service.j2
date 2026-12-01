@@ -1,0 +1,20 @@
+# Managed by Ansible (roles/patroni)
+[Unit]
+Description=Patroni (PostgreSQL HA) - {{ patroni_scope }}
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=postgres
+Group=postgres
+ExecStart=/opt/patroni/bin/patroni /etc/patroni/patroni.yml
+ExecReload=/bin/kill -HUP $MAINPID
+# Only kill the Patroni process; PostgreSQL must survive a Patroni restart
+KillMode=process
+TimeoutSec=30
+Restart=no
+LimitNOFILE=65536
+
+[Install]
+WantedBy=multi-user.target
