@@ -1,3 +1,3 @@
 name: prod-sim-cluster
 runtime: go
-description: Шар 2b. EKS, вузли, addons, Pod Identity. Можна знищувати й створювати, не чіпаючи дані.
+description: "Шар 2b. EKS, вузли, addons, Pod Identity. Можна знищувати й створювати, не чіпаючи дані."

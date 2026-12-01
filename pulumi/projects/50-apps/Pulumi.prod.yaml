@@ -2,3 +2,5 @@ config:
   aws:region: eu-north-1
   prod-sim-apps:base: {name: prod-sim, region: eu-north-1, env: prod, owner: me, org: organization}
   prod-sim-apps:apps: {repoRoot: ../../..}
+secretsprovider: awskms://alias/prod-sim-pulumi?region=eu-north-1
+encryptedkey: AQICAHhXNw8r+bicFuSilVofS3737Su/SBCP/sqprOGICV9jDwGXIkVeck92iYeZbGsexd/HAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQMPePaldsHl1kidyfcAgEQgDud5kFZc9Id6OYSZ3ibecr2cRJNu3+YIgEuuDGVhoLQ/Fi3q7A6Sb5uiNKeC7pJdBzJH2vOlDFKFHLLSw==

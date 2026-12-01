@@ -29,14 +29,14 @@ check "RDS"               "aws rds describe-db-instances --region $R --query \"D
 check "RDS снапшоти"      "aws rds describe-db-snapshots --region $R --query \"DBSnapshots[?DBInstanceIdentifier=='$NAME'].DBSnapshotIdentifier\" --output text"
 check "ECR"               "aws ecr describe-repositories --region $R --query \"repositories[?starts_with(repositoryName,'$NAME/')].repositoryName\" --output text"
 check "CloudWatch логи"   "aws logs describe-log-groups --region $R --query \"logGroups[?contains(logGroupName,'$NAME')].logGroupName\" --output text"
-check "S3 (крім state)"   "aws s3api list-buckets --query \"Buckets[?starts_with(Name,'$NAME-') && !contains(Name,'tfstate')].Name\" --output text"
+check "S3 (крім state)"   "aws s3api list-buckets --query \"Buckets[?starts_with(Name,'$NAME-') && !contains(Name,'tfstate') && !contains(Name,'pulumi-state')].Name\" --output text"
 check "Secrets Manager"   "aws secretsmanager list-secrets --region $R --query \"SecretList[?contains(Name,'$NAME') || contains(Description||'','$NAME')].Name\" --output text"
 check "KMS (enabled)"     "for a in \$(aws kms list-aliases --region $R --query \"Aliases[?starts_with(AliasName,'alias/$NAME')].TargetKeyId\" --output text); do aws kms describe-key --region $R --key-id \$a --query \"KeyMetadata[?KeyState=='Enabled'].KeyId\" --output text; done"
 check "IAM ролі"          "aws iam list-roles --query \"Roles[?starts_with(RoleName,'$NAME-')].RoleName\" --output text"
 check "OIDC GitHub"       "aws iam list-open-id-connect-providers --query \"OpenIDConnectProviderList[?contains(Arn,'token.actions.githubusercontent.com')].Arn\" --output text"
 
 if [ "$FINAL" = "--final" ]; then
-  check "State-бакет" "aws s3api list-buckets --query \"Buckets[?starts_with(Name,'$NAME-tfstate')].Name\" --output text"
+  check "State-бакет" "aws s3api list-buckets --query \"Buckets[?(starts_with(Name,'$NAME-tfstate') || starts_with(Name,'$NAME-pulumi-state'))].Name\" --output text"
   check "SNS топік"   "aws sns list-topics --region $R --query \"Topics[?contains(TopicArn,'$NAME-budget')].TopicArn\" --output text"
   check "Budget"      "aws budgets describe-budgets --account-id \$(aws sts get-caller-identity --query Account --output text) --query \"Budgets[?BudgetName=='$NAME-daily'].BudgetName\" --output text"
 fi

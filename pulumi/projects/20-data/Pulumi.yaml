@@ -1,3 +1,3 @@
 name: prod-sim-data
 runtime: go
-description: Шар 2a. KMS, S3, ECR, RDS, GitHub OIDC. Живе довше за кластер: кластер можна знищувати, дані ні.
+description: "Шар 2a. KMS, S3, ECR, RDS, GitHub OIDC. Живе довше за кластер: кластер можна знищувати, дані ні."

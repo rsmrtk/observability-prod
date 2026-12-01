@@ -1,3 +1,5 @@
 config:
   aws:region: eu-north-1
   prod-sim-patroni:base: {name: prod-sim, region: eu-north-1, env: prod, owner: me, org: organization}
+secretsprovider: awskms://alias/prod-sim-pulumi?region=eu-north-1
+encryptedkey: AQICAHhXNw8r+bicFuSilVofS3737Su/SBCP/sqprOGICV9jDwF+xgCi0bGO0EK6ohTGxdlXAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQML6qU0kuuyKnHMMdRAgEQgDvDo5YrQyA8W2NEo+Gw45LEXtTe++a2MA52V6Fh7qxvVrHwvakA5NliICf+PkculaW6eqBLmg9g/lLFpg==

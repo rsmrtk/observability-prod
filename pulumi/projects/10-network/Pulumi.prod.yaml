@@ -6,4 +6,5 @@ config:
     env: prod
     owner: me
     org: organization
-encryptionsalt: v1:rnTBRyWeo2c=:v1:MQ7xwwJPFypaikDd:SZjfAknk3QDR2ELWmZsMcETUQrZCig==
+secretsprovider: awskms://alias/prod-sim-pulumi?region=eu-north-1
+encryptedkey: AQICAHhXNw8r+bicFuSilVofS3737Su/SBCP/sqprOGICV9jDwEHaU6fMm+QcQefFY/5uAnfAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQMoa5cwwATkqfa3OJ7AgEQgDvQw2M+/AZgftsfvqWJ2HsOEJXhAdqaHwU/nIkhpDdFHvTnF01kNSMfN2/XEDBNbsZ7erlGy/bmG6UTYQ==

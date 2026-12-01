@@ -5,5 +5,7 @@ config:
     githubRepo: rsmrtk/observability-prod
     dbClass: db.t4g.micro
     dbMultiAz: false
-    dbProtect: false   # на стенді false, щоб make down працював; у проді true
+    dbProtect: false # на стенді false, щоб make down працював; у проді true
     telemetryTtlDays: 3
+secretsprovider: awskms://alias/prod-sim-pulumi?region=eu-north-1
+encryptedkey: AQICAHhXNw8r+bicFuSilVofS3737Su/SBCP/sqprOGICV9jDwEp+uvqJOcOc3Jfew7zMIR7AAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQMdG0hy68PD7LCOJjUAgEQgDshV2s8DoPovP8C9vzDK6sJh5Ad1MEdJ6/8TrKui7/Zav8RUmLFae3xIfTbauHwANgEtz8hpa7q85vjsg==

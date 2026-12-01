@@ -83,7 +83,7 @@ func main() {
 		psa := func(enforce string) pulumi.StringMap {
 			return pulumi.StringMap{"pod-security.kubernetes.io/enforce": pulumi.String(enforce), "pod-security.kubernetes.io/warn": pulumi.String("restricted")}
 		}
-		nsNames := map[string]string{"demo-dev": "restricted", "demo-stage": "restricted", "demo-prod": "restricted", "observability": "privileged", "argocd": "baseline", "airflow": "baseline", "mlflow": "baseline"}
+		nsNames := map[string]string{"demo-dev": "restricted", "demo-stage": "restricted", "demo-prod": "restricted", "observability": "privileged", "argocd": "baseline", "airflow": "baseline", "mlflow": "baseline", "argo-rollouts": "baseline", "external-secrets": "baseline"}
 		nss := map[string]*corev1.Namespace{}
 		for n, lvl := range nsNames {
 			ns, err := corev1.NewNamespace(ctx, n, &corev1.NamespaceArgs{Metadata: &metav1.ObjectMetaArgs{Name: pulumi.String(n), Labels: psa(lvl)}}, p)
@@ -162,11 +162,15 @@ func main() {
 				// бакет телеметрії підставляється з outputs шару даних
 				vals = substituteBucket(vals, data.BucketNames["telemetry"])
 			}
+			deps := nsDeps(c.ns, nss)
+			if lbc, ok := rel["aws-load-balancer-controller"]; ok && c.name != "aws-load-balancer-controller" {
+				deps = append(deps, lbc)
+			}
 			r, err := helmv3.NewRelease(ctx, c.name, &helmv3.ReleaseArgs{
 				Name: pulumi.String(c.name), Chart: pulumi.String(c.chart), Version: pulumi.String(c.version), Namespace: pulumi.String(c.ns),
 				CreateNamespace: pulumi.Bool(false), RepositoryOpts: &helmv3.RepositoryOptsArgs{Repo: pulumi.String(c.repo)},
 				Values: vals, Timeout: pulumi.Int(900), SkipAwait: pulumi.Bool(false),
-			}, p, pulumi.DependsOn(nsDeps(c.ns, nss)))
+			}, p, pulumi.DependsOn(deps))
 			if err != nil {
 				return err
 			}
@@ -184,6 +188,7 @@ func main() {
 			{"otel-podmonitor", "k8s/manifests/observability/otel-podmonitor.yaml", []string{"kps", "otel-operator"}},
 			{"secret-store", "k8s/base/clustersecretstore.yaml", []string{"external-secrets"}},
 		}
+		crRes := map[string][]pulumi.Resource{}
 		for _, cr := range crs {
 			var deps []pulumi.Resource
 			for _, a := range cr.after {
@@ -199,9 +204,11 @@ func main() {
 					return err
 				}
 				text := strings.ReplaceAll(string(raw), "__REGION__", base.Region)
-				if _, err = yamlv2.NewConfigGroup(ctx, fmt.Sprintf("%s-%d", cr.name, i), &yamlv2.ConfigGroupArgs{Yaml: pulumi.String(text)}, p, pulumi.DependsOn(deps)); err != nil {
-					return err
+				g, gerr := yamlv2.NewConfigGroup(ctx, fmt.Sprintf("%s-%d", cr.name, i), &yamlv2.ConfigGroupArgs{Yaml: pulumi.String(text)}, p, pulumi.DependsOn(deps))
+				if gerr != nil {
+					return gerr
 				}
+				crRes[cr.name] = append(crRes[cr.name], g)
 			}
 		}
 
@@ -283,7 +290,7 @@ func main() {
 			if _, err = helmv3.NewRelease(ctx, "demo-api-"+env, &helmv3.ReleaseArgs{
 				Name: pulumi.String("demo-api"), Chart: pulumi.String(filepath.Join(root, "k8s/charts/demo-api")), Namespace: pulumi.String("demo-" + env),
 				Values: vals, Timeout: pulumi.Int(600),
-			}, p, pulumi.DependsOn([]pulumi.Resource{rel["argo-rollouts"], rel["external-secrets"], nss["demo-"+env]})); err != nil {
+			}, p, pulumi.DependsOn(append([]pulumi.Resource{rel["argo-rollouts"], rel["external-secrets"], nss["demo-"+env]}, crRes["otel-collectors"]...))); err != nil {
 				return err
 			}
 		}
