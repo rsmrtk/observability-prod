@@ -1,0 +1,21 @@
+image:
+  repository: ""        # ECR URL, підставляє ApplicationSet
+  tag: "latest"
+replicas: 2
+env: dev
+errorRate: "0"
+latencyMs: "0"
+db:
+  secretName: demo-api-db      # створює ExternalSecret з Secrets Manager
+  host: ""                     # RDS endpoint
+  name: postgres
+  secretKey: rds-master        # ім'я секрету RDS у ClusterSecretStore (remoteRef.key)
+otel:
+  instrument: true
+  endpoint: http://otel-agent.observability:4318
+canary:
+  steps: [20, 50, 100]
+  pauseSeconds: 30
+resources:
+  requests: {cpu: 50m, memory: 96Mi}
+  limits: {memory: 192Mi}

@@ -1,0 +1,61 @@
+# SLI як recording rules + multi-window burn-rate алерти для demo-api.
+# SLO 99.9% за 30 днів: бюджет помилок 0.1%.
+# Метрики беруться зі spanmetrics (calls_total), які gateway рахує зі ВСІХ трейсів.
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: demo-api-slo
+  namespace: observability
+  labels: {release: kps}
+spec:
+  groups:
+    - name: demo-api-sli
+      interval: 30s
+      rules:
+        - record: demo_api:requests:rate5m
+          expr: sum(rate(calls_total{service_name="demo-api", span_kind="SPAN_KIND_SERVER"}[5m]))
+        - record: demo_api:errors:rate5m
+          expr: sum(rate(calls_total{service_name="demo-api", span_kind="SPAN_KIND_SERVER", status_code="STATUS_CODE_ERROR"}[5m])) or vector(0)
+        - record: demo_api:error_ratio:rate5m
+          expr: demo_api:errors:rate5m / demo_api:requests:rate5m
+        - record: demo_api:error_ratio:rate30m
+          expr: sum(rate(calls_total{service_name="demo-api", span_kind="SPAN_KIND_SERVER", status_code="STATUS_CODE_ERROR"}[30m])) / sum(rate(calls_total{service_name="demo-api", span_kind="SPAN_KIND_SERVER"}[30m]))
+        - record: demo_api:error_ratio:rate1h
+          expr: sum(rate(calls_total{service_name="demo-api", span_kind="SPAN_KIND_SERVER", status_code="STATUS_CODE_ERROR"}[1h])) / sum(rate(calls_total{service_name="demo-api", span_kind="SPAN_KIND_SERVER"}[1h]))
+        - record: demo_api:error_ratio:rate6h
+          expr: sum(rate(calls_total{service_name="demo-api", span_kind="SPAN_KIND_SERVER", status_code="STATUS_CODE_ERROR"}[6h])) / sum(rate(calls_total{service_name="demo-api", span_kind="SPAN_KIND_SERVER"}[6h]))
+    - name: demo-api-slo-alerts
+      rules:
+        # Швидке згоряння: 14.4x за 1 год (2% бюджету), підтверджено вікном 5 хв
+        - alert: DemoApiErrorBudgetFastBurn
+          expr: demo_api:error_ratio:rate1h > (14.4 * 0.001) and demo_api:error_ratio:rate5m > (14.4 * 0.001)
+          for: 2m
+          labels: {severity: page}
+          annotations:
+            summary: demo-api спалює бюджет помилок у 14.4 раза швидше за норму
+            description: "Помилок {{ $value | humanizePercentage }} за 1 год. Бюджет 30 днів вичерпається приблизно за 2 доби."
+        # Повільне згоряння: 6x за 6 год (5% бюджету), підтверджено вікном 30 хв
+        - alert: DemoApiErrorBudgetSlowBurn
+          expr: demo_api:error_ratio:rate6h > (6 * 0.001) and demo_api:error_ratio:rate30m > (6 * 0.001)
+          for: 15m
+          labels: {severity: ticket}
+          annotations:
+            summary: demo-api повільно спалює бюджет помилок
+            description: "Помилок {{ $value | humanizePercentage }} за 6 год."
+    - name: otel-collector-health
+      rules:
+        - alert: OtelExportFailing
+          expr: sum(rate(otelcol_exporter_send_failed_spans_total[5m])) > 0
+          for: 5m
+          labels: {severity: ticket}
+          annotations: {summary: "OTel gateway не може відправити спани в бекенд"}
+        - alert: OtelSpansDropped
+          expr: sum(rate(otelcol_processor_dropped_spans_total[5m])) > 0 or sum(rate(otelcol_receiver_refused_spans_total[5m])) > 0
+          for: 5m
+          labels: {severity: ticket}
+          annotations: {summary: "OTel відкидає спани (memory_limiter або черга)"}
+        - alert: OtelQueueNearFull
+          expr: max(otelcol_exporter_queue_size / otelcol_exporter_queue_capacity) > 0.8
+          for: 5m
+          labels: {severity: ticket}
+          annotations: {summary: "Черга експорту OTel заповнена більш як на 80%"}

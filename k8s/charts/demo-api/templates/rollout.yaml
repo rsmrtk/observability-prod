@@ -1,0 +1,52 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata:
+  name: demo-api
+  labels: {app: demo-api, env: {{ .Values.env }}}
+spec:
+  replicas: {{ .Values.replicas }}
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels: {app: demo-api}
+  strategy:
+    canary:
+      canaryService: demo-api-canary
+      stableService: demo-api
+      steps:
+{{- range .Values.canary.steps }}
+        - setWeight: {{ . }}
+        - pause: {duration: {{ $.Values.canary.pauseSeconds }}s}
+{{- end }}
+  template:
+    metadata:
+      labels: {app: demo-api, env: {{ .Values.env }}}
+      annotations:
+{{- if .Values.otel.instrument }}
+        instrumentation.opentelemetry.io/inject-python: "observability/demo-api"
+{{- end }}
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: api
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          ports: [{containerPort: 8080, name: http}]
+          env:
+            - {name: ERROR_RATE, value: {{ .Values.errorRate | quote }}}
+            - {name: LATENCY_MS, value: {{ .Values.latencyMs | quote }}}
+            - {name: OTEL_SERVICE_NAME, value: demo-api}
+            - {name: OTEL_PYTHON_LOG_CORRELATION, value: "true"}
+            - name: DB_USER
+              valueFrom: {secretKeyRef: {name: {{ .Values.db.secretName }}, key: username}}
+            - name: DB_PASS
+              valueFrom: {secretKeyRef: {name: {{ .Values.db.secretName }}, key: password}}
+            - {name: DATABASE_URL, value: "postgresql://$(DB_USER):$(DB_PASS)@{{ .Values.db.host }}:5432/{{ .Values.db.name }}?sslmode=require"}
+          readinessProbe: {httpGet: {path: /readyz, port: http}, periodSeconds: 5}
+          livenessProbe: {httpGet: {path: /healthz, port: http}, periodSeconds: 10}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          resources: {{- toYaml .Values.resources | nindent 12 }}

@@ -1,0 +1,11 @@
+# Без cert-manager: оператор сам генерує сертифікат вебхука (достатньо для стенда).
+manager:
+  collectorImage:
+    repository: otel/opentelemetry-collector-contrib
+admissionWebhooks:
+  certManager:
+    enabled: false
+  autoGenerateCert:
+    enabled: true
+resources:
+  requests: {cpu: 50m, memory: 128Mi}

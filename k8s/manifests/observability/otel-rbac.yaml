@@ -1,0 +1,22 @@
+# Агенту потрібен доступ до kubelet і метаданих подів (k8sattributes)
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: otel-agent, namespace: observability}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata: {name: otel-agent}
+rules:
+  - apiGroups: [""]
+    resources: [pods, namespaces, nodes, nodes/stats, nodes/proxy]
+    verbs: [get, list, watch]
+  - apiGroups: [apps]
+    resources: [replicasets, deployments]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: {name: otel-agent}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: otel-agent}
+subjects:
+  - {kind: ServiceAccount, name: otel-agent, namespace: observability}

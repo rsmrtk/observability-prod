@@ -1,0 +1,12 @@
+# Метрики самих колекторів (порт 8888): черги, відмови експорту, dropped spans
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: otel-collectors
+  namespace: observability
+  labels: {release: kps}
+spec:
+  selector:
+    matchLabels: {app.kubernetes.io/managed-by: opentelemetry-operator}
+  podMetricsEndpoints:
+    - {port: monitoring, path: /metrics}

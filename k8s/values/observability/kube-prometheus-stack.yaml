@@ -1,0 +1,47 @@
+# kube-prometheus-stack: метрики кластера + Grafana з джерелами Prometheus/Tempo/Loki.
+# Prometheus приймає remote write від OTel gateway (метрики сервісів і spanmetrics).
+fullnameOverride: kps
+prometheus:
+  prometheusSpec:
+    enableRemoteWriteReceiver: true
+    enableFeatures: [exemplar-storage]
+    retention: 24h
+    ruleSelectorNilUsesHelmValues: false
+    serviceMonitorSelectorNilUsesHelmValues: false
+    podMonitorSelectorNilUsesHelmValues: false
+    resources:
+      requests: {cpu: 200m, memory: 768Mi}
+      limits: {memory: 1536Mi}
+    storageSpec:
+      volumeClaimTemplate:
+        spec:
+          accessModes: [ReadWriteOnce]
+          resources: {requests: {storage: 10Gi}}
+alertmanager:
+  alertmanagerSpec:
+    resources: {requests: {cpu: 20m, memory: 64Mi}}
+grafana:
+  adminPassword: prod-sim-local   # лише для стенда; доступ через port-forward
+  sidecar:
+    dashboards: {enabled: true, searchNamespace: ALL}
+  additionalDataSources:
+    - name: Tempo
+      uid: tempo
+      type: tempo
+      url: http://tempo.observability:3200
+      jsonData:
+        tracesToLogsV2:
+          datasourceUid: loki
+          filterByTraceID: true
+        tracesToMetrics: {datasourceUid: prometheus}
+        serviceMap: {datasourceUid: prometheus}
+    - name: Loki
+      uid: loki
+      type: loki
+      url: http://loki.observability:3100
+      jsonData:
+        derivedFields:
+          - {name: trace_id, matcherRegex: '"trace_id":"(\w+)"', url: '$${__value.raw}', datasourceUid: tempo}
+kubeEtcd: {enabled: false}
+kubeControllerManager: {enabled: false}
+kubeScheduler: {enabled: false}

@@ -1,0 +1,13 @@
+# Pod Identity: SA створює чарт, асоціація (kube-system/cluster-autoscaler) створена Terraform.
+rbac:
+  serviceAccount:
+    create: true
+    name: cluster-autoscaler
+extraArgs:
+  balance-similar-node-groups: true
+  skip-nodes-with-system-pods: false
+  scale-down-unneeded-time: 5m
+  scale-down-delay-after-add: 5m
+resources:
+  requests: {cpu: 50m, memory: 128Mi}
+  limits: {memory: 256Mi}

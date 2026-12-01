@@ -1,0 +1,88 @@
+# Gateway: єдина точка вибору. Тут redaction, tail-based sampling, span metrics (RED),
+# батчинг і черга на диск (persistent queue) перед бекендами.
+apiVersion: opentelemetry.io/v1beta1
+kind: OpenTelemetryCollector
+metadata:
+  name: otel-gateway
+  namespace: observability
+spec:
+  mode: statefulset            # statefulset потрібен для PVC під чергу
+  replicas: 1                  # tail sampling вимагає всіх спанів одного трейса в одній репліці
+  image: otel/opentelemetry-collector-contrib:0.164.0
+  resources:
+    requests: {cpu: 100m, memory: 256Mi}
+    limits: {memory: 768Mi}
+  volumeClaimTemplates:
+    - metadata: {name: queue}
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: {requests: {storage: 2Gi}}
+  volumeMounts:
+    - {name: queue, mountPath: /var/lib/otelcol}
+  config:
+    extensions:
+      file_storage/queue:
+        directory: /var/lib/otelcol
+    receivers:
+      otlp:
+        protocols:
+          grpc: {endpoint: 0.0.0.0:4317}
+          http: {endpoint: 0.0.0.0:4318}
+    processors:
+      memory_limiter: {check_interval: 1s, limit_percentage: 75, spike_limit_percentage: 20}
+      # Секрети в атрибутах і тілах логів: маскувати до виходу з кластера
+      redaction:
+        allow_all_keys: true
+        blocked_key_patterns: [".*password.*", ".*token.*", ".*secret.*", "authorization"]
+        blocked_values: ["[A-Za-z0-9+/]{40,}", "AKIA[0-9A-Z]{16}"]
+        summary: info
+      tail_sampling:
+        decision_wait: 10s
+        num_traces: 20000
+        policies:
+          - {name: errors, type: status_code, status_code: {status_codes: [ERROR]}}
+          - {name: slow, type: latency, latency: {threshold_ms: 500}}
+          - {name: baseline, type: probabilistic, probabilistic: {sampling_percentage: 10}}
+      batch: {send_batch_size: 2048, timeout: 5s}
+    connectors:
+      spanmetrics:
+        histogram: {explicit: {buckets: [10ms, 50ms, 100ms, 250ms, 500ms, 1s, 2s, 5s]}}
+        dimensions: [{name: http.route}, {name: http.status_code}]
+        exemplars: {enabled: true}
+        namespace: ""
+    exporters:
+      otlp/tempo:
+        endpoint: tempo.observability:4317
+        tls: {insecure: true}
+        sending_queue: {enabled: true, queue_size: 5000, storage: file_storage/queue}
+        retry_on_failure: {enabled: true, max_elapsed_time: 600s}
+      otlphttp/loki:
+        endpoint: http://loki.observability:3100/otlp
+        sending_queue: {enabled: true, queue_size: 5000, storage: file_storage/queue}
+        retry_on_failure: {enabled: true, max_elapsed_time: 600s}
+      prometheusremotewrite:
+        endpoint: http://kps-prometheus.observability:9090/api/v1/write
+        resource_to_telemetry_conversion: {enabled: true}
+        send_exemplars: {enabled: true}
+    service:
+      extensions: [file_storage/queue]
+      telemetry:
+        metrics: {level: detailed, readers: [{pull: {exporter: {prometheus: {host: 0.0.0.0, port: 8888}}}}]}
+      pipelines:
+        traces/in:
+          receivers: [otlp]
+          processors: [memory_limiter, redaction, tail_sampling, batch]
+          exporters: [otlp/tempo]
+        # span metrics рахуються зі ВСІХ трейсів до вибірки, інакше RED буде занижений
+        traces/spanmetrics:
+          receivers: [otlp]
+          processors: [memory_limiter]
+          exporters: [spanmetrics]
+        metrics:
+          receivers: [otlp, spanmetrics]
+          processors: [memory_limiter, redaction, batch]
+          exporters: [prometheusremotewrite]
+        logs:
+          receivers: [otlp]
+          processors: [memory_limiter, redaction, batch]
+          exporters: [otlphttp/loki]

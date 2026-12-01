@@ -1,0 +1,14 @@
+# Точкові дозволи поверх default-deny: ingress з Ingress-контролера і Prometheus, egress у RDS і OTel
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: demo-api-allow}
+spec:
+  podSelector: {matchLabels: {app: demo-api}}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - ports: [{port: 8080, protocol: TCP}]
+  egress:
+    - to: [{ipBlock: {cidr: 10.40.0.0/16}}]
+      ports: [{port: 5432, protocol: TCP}]
+    - to: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: observability}}}]
+      ports: [{port: 4317, protocol: TCP}, {port: 4318, protocol: TCP}]
