@@ -1,59 +1,113 @@
-# SLI як recording rules + multi-window burn-rate алерти для demo-api.
-# SLO 99.9% за 30 днів: бюджет помилок 0.1%.
-# Метрики беруться зі spanmetrics (calls_total), які gateway рахує зі ВСІХ трейсів.
+# SLI/SLO для всіх сервісів, що віддають spanmetrics (calls_total, duration_milliseconds_*).
+# Правила узагальнені за (service_name, k8s_namespace_name): новий сервіс з'являється в дашбордах
+# і алертах без змін. Health-проби (/healthz, /readyz) НЕ входять у SLI: вони не користувацький трафік.
+# Назви: slo:<що>:<вікно>. Бюджет помилок (24h-вікно в лабі, у проді 30d): 1 - slo:burn_rate:24h.
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
 metadata:
-  name: demo-api-slo
+  name: slo
   namespace: observability
   labels: {release: kps}
 spec:
   groups:
-    - name: demo-api-sli
+    - name: slo-sli
       interval: 30s
       rules:
-        - record: demo_api:requests:rate5m
-          expr: sum(rate(calls_total{service_name="demo-api", span_kind="SPAN_KIND_SERVER"}[5m]))
-        - record: demo_api:errors:rate5m
-          expr: sum(rate(calls_total{service_name="demo-api", span_kind="SPAN_KIND_SERVER", status_code="STATUS_CODE_ERROR"}[5m])) or vector(0)
-        - record: demo_api:error_ratio:rate5m
-          expr: demo_api:errors:rate5m / demo_api:requests:rate5m
-        - record: demo_api:error_ratio:rate30m
-          expr: sum(rate(calls_total{service_name="demo-api", span_kind="SPAN_KIND_SERVER", status_code="STATUS_CODE_ERROR"}[30m])) / sum(rate(calls_total{service_name="demo-api", span_kind="SPAN_KIND_SERVER"}[30m]))
-        - record: demo_api:error_ratio:rate1h
-          expr: sum(rate(calls_total{service_name="demo-api", span_kind="SPAN_KIND_SERVER", status_code="STATUS_CODE_ERROR"}[1h])) / sum(rate(calls_total{service_name="demo-api", span_kind="SPAN_KIND_SERVER"}[1h]))
-        - record: demo_api:error_ratio:rate6h
-          expr: sum(rate(calls_total{service_name="demo-api", span_kind="SPAN_KIND_SERVER", status_code="STATUS_CODE_ERROR"}[6h])) / sum(rate(calls_total{service_name="demo-api", span_kind="SPAN_KIND_SERVER"}[6h]))
-    - name: demo-api-slo-alerts
+        - record: slo:objective:ratio
+          expr: vector(0.999)   # SLO доступності 99.9%
+        - record: slo:requests:rate5m
+          expr: sum by (service_name,k8s_namespace_name) (rate(calls_total{span_kind="SPAN_KIND_SERVER",http_route!~"/healthz|/readyz"}[5m]))
+        - record: slo:errors:rate5m
+          expr: sum by (service_name,k8s_namespace_name) (rate(calls_total{span_kind="SPAN_KIND_SERVER",http_route!~"/healthz|/readyz",status_code="STATUS_CODE_ERROR"}[5m]))
+        - record: slo:error_ratio:rate5m
+          expr: (slo:errors:rate5m or (slo:requests:rate5m * 0)) / slo:requests:rate5m
+        # burn rate = у скільки разів швидше за норму горить бюджет помилок (1 = рівно за бюджетом)
+        - record: slo:burn_rate:5m
+          expr: slo:error_ratio:rate5m / scalar(1 - slo:objective:ratio)
+        - record: slo:requests:rate30m
+          expr: sum by (service_name,k8s_namespace_name) (rate(calls_total{span_kind="SPAN_KIND_SERVER",http_route!~"/healthz|/readyz"}[30m]))
+        - record: slo:errors:rate30m
+          expr: sum by (service_name,k8s_namespace_name) (rate(calls_total{span_kind="SPAN_KIND_SERVER",http_route!~"/healthz|/readyz",status_code="STATUS_CODE_ERROR"}[30m]))
+        - record: slo:error_ratio:rate30m
+          expr: (slo:errors:rate30m or (slo:requests:rate30m * 0)) / slo:requests:rate30m
+        # burn rate = у скільки разів швидше за норму горить бюджет помилок (1 = рівно за бюджетом)
+        - record: slo:burn_rate:30m
+          expr: slo:error_ratio:rate30m / scalar(1 - slo:objective:ratio)
+        - record: slo:requests:rate1h
+          expr: sum by (service_name,k8s_namespace_name) (rate(calls_total{span_kind="SPAN_KIND_SERVER",http_route!~"/healthz|/readyz"}[1h]))
+        - record: slo:errors:rate1h
+          expr: sum by (service_name,k8s_namespace_name) (rate(calls_total{span_kind="SPAN_KIND_SERVER",http_route!~"/healthz|/readyz",status_code="STATUS_CODE_ERROR"}[1h]))
+        - record: slo:error_ratio:rate1h
+          expr: (slo:errors:rate1h or (slo:requests:rate1h * 0)) / slo:requests:rate1h
+        # burn rate = у скільки разів швидше за норму горить бюджет помилок (1 = рівно за бюджетом)
+        - record: slo:burn_rate:1h
+          expr: slo:error_ratio:rate1h / scalar(1 - slo:objective:ratio)
+        - record: slo:requests:rate6h
+          expr: sum by (service_name,k8s_namespace_name) (rate(calls_total{span_kind="SPAN_KIND_SERVER",http_route!~"/healthz|/readyz"}[6h]))
+        - record: slo:errors:rate6h
+          expr: sum by (service_name,k8s_namespace_name) (rate(calls_total{span_kind="SPAN_KIND_SERVER",http_route!~"/healthz|/readyz",status_code="STATUS_CODE_ERROR"}[6h]))
+        - record: slo:error_ratio:rate6h
+          expr: (slo:errors:rate6h or (slo:requests:rate6h * 0)) / slo:requests:rate6h
+        # burn rate = у скільки разів швидше за норму горить бюджет помилок (1 = рівно за бюджетом)
+        - record: slo:burn_rate:6h
+          expr: slo:error_ratio:rate6h / scalar(1 - slo:objective:ratio)
+        - record: slo:requests:rate24h
+          expr: sum by (service_name,k8s_namespace_name) (rate(calls_total{span_kind="SPAN_KIND_SERVER",http_route!~"/healthz|/readyz"}[24h]))
+        - record: slo:errors:rate24h
+          expr: sum by (service_name,k8s_namespace_name) (rate(calls_total{span_kind="SPAN_KIND_SERVER",http_route!~"/healthz|/readyz",status_code="STATUS_CODE_ERROR"}[24h]))
+        - record: slo:error_ratio:rate24h
+          expr: (slo:errors:rate24h or (slo:requests:rate24h * 0)) / slo:requests:rate24h
+        # burn rate = у скільки разів швидше за норму горить бюджет помилок (1 = рівно за бюджетом)
+        - record: slo:burn_rate:24h
+          expr: slo:error_ratio:rate24h / scalar(1 - slo:objective:ratio)
+        - record: slo:error_budget_remaining:ratio
+          expr: 1 - slo:burn_rate:24h   # 1 = бюджет цілий, 0 = вичерпано, <0 = перевитрачено
+        - record: slo:latency_sli:ratio5m
+          expr: |
+            sum by (service_name,k8s_namespace_name) (rate(duration_milliseconds_bucket{span_kind="SPAN_KIND_SERVER",http_route!~"/healthz|/readyz",le="500"}[5m]))
+            /
+            sum by (service_name,k8s_namespace_name) (rate(duration_milliseconds_count{span_kind="SPAN_KIND_SERVER",http_route!~"/healthz|/readyz"}[5m]))
+        - record: slo:latency_sli:ratio1h
+          expr: |
+            sum by (service_name,k8s_namespace_name) (rate(duration_milliseconds_bucket{span_kind="SPAN_KIND_SERVER",http_route!~"/healthz|/readyz",le="500"}[1h]))
+            /
+            sum by (service_name,k8s_namespace_name) (rate(duration_milliseconds_count{span_kind="SPAN_KIND_SERVER",http_route!~"/healthz|/readyz"}[1h]))
+    - name: slo-alerts
       rules:
-        # Швидке згоряння: 14.4x за 1 год (2% бюджету), підтверджено вікном 5 хв
-        - alert: DemoApiErrorBudgetFastBurn
-          expr: demo_api:error_ratio:rate1h > (14.4 * 0.001) and demo_api:error_ratio:rate5m > (14.4 * 0.001)
+        # Швидке згоряння: 14.4x за 1 год (2% місячного бюджету), підтверджено вікном 5 хв. Будимо людину.
+        - alert: ErrorBudgetFastBurn
+          expr: slo:burn_rate:1h > 14.4 and slo:burn_rate:5m > 14.4
           for: 2m
           labels: {severity: page}
           annotations:
-            summary: demo-api спалює бюджет помилок у 14.4 раза швидше за норму
-            description: "Помилок {{ $value | humanizePercentage }} за 1 год. Бюджет 30 днів вичерпається приблизно за 2 доби."
-        # Повільне згоряння: 6x за 6 год (5% бюджету), підтверджено вікном 30 хв
-        - alert: DemoApiErrorBudgetSlowBurn
-          expr: demo_api:error_ratio:rate6h > (6 * 0.001) and demo_api:error_ratio:rate30m > (6 * 0.001)
+            summary: "{{ $labels.service_name }} ({{ $labels.k8s_namespace_name }}) спалює бюджет помилок у {{ $value | humanize }} раза швидше за норму"
+            runbook: "Дашборд Service → Traces → Error traces; логи з trace_id на тому ж дашборді"
+        # Повільне згоряння: 6x за 6 год (5% бюджету), підтверджено вікном 30 хв. Тікет, не пейдж.
+        - alert: ErrorBudgetSlowBurn
+          expr: slo:burn_rate:6h > 6 and slo:burn_rate:30m > 6
           for: 15m
           labels: {severity: ticket}
           annotations:
-            summary: demo-api повільно спалює бюджет помилок
-            description: "Помилок {{ $value | humanizePercentage }} за 6 год."
+            summary: "{{ $labels.service_name }} ({{ $labels.k8s_namespace_name }}) повільно спалює бюджет помилок"
+        # Латентність: менше 99% запитів вкладаються в 500 мс
+        - alert: LatencySLOBreach
+          expr: slo:latency_sli:ratio1h < 0.99 and slo:requests:rate1h > 0.05
+          for: 10m
+          labels: {severity: ticket}
+          annotations:
+            summary: "{{ $labels.service_name }} ({{ $labels.k8s_namespace_name }}): лише {{ $value | humanizePercentage }} запитів швидше 500 мс"
     - name: otel-collector-health
       rules:
         - alert: OtelExportFailing
           expr: sum(rate(otelcol_exporter_send_failed_spans[5m])) + sum(rate(otelcol_exporter_send_failed_metric_points[5m])) + sum(rate(otelcol_exporter_send_failed_log_records[5m])) > 0
           for: 5m
           labels: {severity: ticket}
-          annotations: {summary: "OTel gateway не може відправити спани в бекенд"}
-        - alert: OtelSpansDropped
+          annotations: {summary: "OTel не може відправити дані в бекенд"}
+        - alert: OtelDataRefused
           expr: sum(rate(otelcol_receiver_refused_spans[5m])) + sum(rate(otelcol_receiver_refused_metric_points[5m])) + sum(rate(otelcol_receiver_refused_log_records[5m])) > 0
           for: 5m
           labels: {severity: ticket}
-          annotations: {summary: "OTel відкидає спани (memory_limiter або черга)"}
+          annotations: {summary: "OTel відхиляє дані (memory_limiter або черга)"}
         - alert: OtelQueueNearFull
           expr: max(otelcol_exporter_queue_size / otelcol_exporter_queue_capacity) > 0.8
           for: 5m

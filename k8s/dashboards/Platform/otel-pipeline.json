@@ -1,0 +1,713 @@
+{
+ "uid": "otel-pipeline",
+ "title": "Telemetry pipeline (OpenTelemetry)",
+ "tags": [
+  "platform",
+  "otel"
+ ],
+ "description": "Здоров'я самого конвеєра спостережуваності: чи не втрачаємо дані, чи не переповнена черга, скільки шуму відсікли.",
+ "schemaVersion": 39,
+ "version": 1,
+ "editable": true,
+ "graphTooltip": 1,
+ "time": {
+  "from": "now-3h",
+  "to": "now"
+ },
+ "refresh": "30s",
+ "timezone": "browser",
+ "templating": {
+  "list": []
+ },
+ "panels": [
+  {
+   "type": "text",
+   "title": "",
+   "gridPos": {
+    "h": 2,
+    "w": 24,
+    "x": 0,
+    "y": 0
+   },
+   "options": {
+    "mode": "markdown",
+    "content": "Спостережуваність теж може зламатись. Тут видно, чи доходять дані: **прийнято → відправлено**, **відхилено/збої** (мають бути нулі), **черга** (до 80%), і **скільки логів відсікає фільтр шуму** (проби, платформа без помилок)."
+   },
+   "transparent": true,
+   "id": 1
+  },
+  {
+   "type": "row",
+   "title": "Втрати",
+   "collapsed": false,
+   "gridPos": {
+    "h": 1,
+    "w": 24,
+    "x": 0,
+    "y": 2
+   },
+   "panels": [],
+   "id": 2
+  },
+  {
+   "type": "stat",
+   "title": "Відхилено (refused)",
+   "description": "Має бути 0. Інакше memory_limiter відкидає дані.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "h": 4,
+    "w": 6,
+    "x": 0,
+    "y": 3
+   },
+   "targets": [
+    {
+     "expr": "(sum(rate(otelcol_receiver_refused_spans[5m])) + sum(rate(otelcol_receiver_refused_metric_points[5m])) + sum(rate(otelcol_receiver_refused_log_records[5m]))) or vector(0)",
+     "legendFormat": "",
+     "refId": "A",
+     "instant": false
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "ops",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "green",
+        "value": null
+       },
+       {
+        "color": "red",
+        "value": 0.001
+       }
+      ]
+     },
+     "color": {
+      "mode": "thresholds"
+     },
+     "decimals": 2
+    },
+    "overrides": []
+   },
+   "options": {
+    "colorMode": "background",
+    "graphMode": "none",
+    "textMode": "auto",
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ]
+    },
+    "justifyMode": "center"
+   },
+   "id": 3
+  },
+  {
+   "type": "stat",
+   "title": "Збої експорту",
+   "description": "Має бути 0. Інакше бекенд (Tempo/Loki/Prometheus) недоступний.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "h": 4,
+    "w": 6,
+    "x": 6,
+    "y": 3
+   },
+   "targets": [
+    {
+     "expr": "(sum(rate(otelcol_exporter_send_failed_spans[5m])) + sum(rate(otelcol_exporter_send_failed_metric_points[5m])) + sum(rate(otelcol_exporter_send_failed_log_records[5m]))) or vector(0)",
+     "legendFormat": "",
+     "refId": "A",
+     "instant": false
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "ops",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "green",
+        "value": null
+       },
+       {
+        "color": "red",
+        "value": 0.001
+       }
+      ]
+     },
+     "color": {
+      "mode": "thresholds"
+     },
+     "decimals": 2
+    },
+    "overrides": []
+   },
+   "options": {
+    "colorMode": "background",
+    "graphMode": "none",
+    "textMode": "auto",
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ]
+    },
+    "justifyMode": "center"
+   },
+   "id": 4
+  },
+  {
+   "type": "stat",
+   "title": "Макс. заповнення черги",
+   "description": "Черга на диску gateway. Біля 100% = дані скоро почнуть губитись.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "h": 4,
+    "w": 6,
+    "x": 12,
+    "y": 3
+   },
+   "targets": [
+    {
+     "expr": "max(otelcol_exporter_queue_size / otelcol_exporter_queue_capacity)",
+     "legendFormat": "",
+     "refId": "A",
+     "instant": false
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "percentunit",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "green",
+        "value": null
+       },
+       {
+        "color": "yellow",
+        "value": 0.5
+       },
+       {
+        "color": "red",
+        "value": 0.8
+       }
+      ]
+     },
+     "color": {
+      "mode": "thresholds"
+     },
+     "decimals": 0,
+     "min": 0,
+     "max": 1
+    },
+    "overrides": []
+   },
+   "options": {
+    "colorMode": "background",
+    "graphMode": "none",
+    "textMode": "auto",
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ]
+    },
+    "justifyMode": "center"
+   },
+   "id": 5
+  },
+  {
+   "type": "stat",
+   "title": "Логів відсічено фільтром",
+   "description": "Частка логів, яку фільтр не пустив у сховище (проби й платформний шум).",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "h": 4,
+    "w": 6,
+    "x": 18,
+    "y": 3
+   },
+   "targets": [
+    {
+     "expr": "1 - sum(rate(otelcol_processor_outgoing_items{processor=\"filter/noise\"}[10m])) / sum(rate(otelcol_processor_incoming_items{processor=\"filter/noise\"}[10m]))",
+     "legendFormat": "",
+     "refId": "A",
+     "instant": false
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "percentunit",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "blue",
+        "value": null
+       }
+      ]
+     },
+     "color": {
+      "mode": "thresholds"
+     },
+     "decimals": 0,
+     "min": 0,
+     "max": 1
+    },
+    "overrides": []
+   },
+   "options": {
+    "colorMode": "background",
+    "graphMode": "none",
+    "textMode": "auto",
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ]
+    },
+    "justifyMode": "center"
+   },
+   "id": 6
+  },
+  {
+   "type": "row",
+   "title": "Потік даних",
+   "collapsed": false,
+   "gridPos": {
+    "h": 1,
+    "w": 24,
+    "x": 0,
+    "y": 7
+   },
+   "panels": [],
+   "id": 7
+  },
+  {
+   "type": "timeseries",
+   "title": "Прийнято за сигналами",
+   "description": "Скільки даних входить у конвеєр.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "h": 8,
+    "w": 12,
+    "x": 0,
+    "y": 8
+   },
+   "targets": [
+    {
+     "expr": "sum(rate(otelcol_receiver_accepted_spans[2m]))",
+     "legendFormat": "трейси (спани/с)",
+     "refId": "A"
+    },
+    {
+     "expr": "sum(rate(otelcol_receiver_accepted_metric_points[2m]))",
+     "legendFormat": "метрики (точки/с)",
+     "refId": "B"
+    },
+    {
+     "expr": "sum(rate(otelcol_receiver_accepted_log_records[2m]))",
+     "legendFormat": "логи (записи/с)",
+     "refId": "C"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "ops",
+     "custom": {
+      "lineWidth": 2,
+      "fillOpacity": 12,
+      "showPoints": "never",
+      "spanNulls": true,
+      "stacking": {
+       "mode": "none",
+       "group": "A"
+      }
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "table",
+     "placement": "bottom",
+     "calcs": [
+      "lastNotNull",
+      "max"
+     ]
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "id": 8
+  },
+  {
+   "type": "timeseries",
+   "title": "Відправлено в бекенди (gateway)",
+   "description": "Різниця між «прийнято» й «відправлено» для трейсів це tail sampling: лишаються всі помилки, повільні й 10% решти.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "h": 8,
+    "w": 12,
+    "x": 12,
+    "y": 8
+   },
+   "targets": [
+    {
+     "expr": "sum(rate(otelcol_exporter_sent_spans{exporter=\"otlp/tempo\"}[2m]))",
+     "legendFormat": "трейси → Tempo",
+     "refId": "A"
+    },
+    {
+     "expr": "sum(rate(otelcol_exporter_sent_log_records{exporter=\"otlphttp/loki\"}[2m]))",
+     "legendFormat": "логи → Loki",
+     "refId": "B"
+    },
+    {
+     "expr": "sum(rate(otelcol_exporter_sent_metric_points{exporter=\"prometheusremotewrite\"}[2m]))",
+     "legendFormat": "метрики → Prometheus",
+     "refId": "C"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "ops",
+     "custom": {
+      "lineWidth": 2,
+      "fillOpacity": 12,
+      "showPoints": "never",
+      "spanNulls": true,
+      "stacking": {
+       "mode": "none",
+       "group": "A"
+      }
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "table",
+     "placement": "bottom",
+     "calcs": [
+      "lastNotNull",
+      "max"
+     ]
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "id": 9
+  },
+  {
+   "type": "timeseries",
+   "title": "Фільтр шуму логів: було → стало",
+   "description": "Різниця = шум, який не потрапив у Loki.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "h": 8,
+    "w": 12,
+    "x": 0,
+    "y": 16
+   },
+   "targets": [
+    {
+     "expr": "sum(rate(otelcol_processor_incoming_items{processor=\"filter/noise\"}[2m]))",
+     "legendFormat": "до фільтра",
+     "refId": "A"
+    },
+    {
+     "expr": "sum(rate(otelcol_processor_outgoing_items{processor=\"filter/noise\"}[2m]))",
+     "legendFormat": "після фільтра",
+     "refId": "B"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "ops",
+     "custom": {
+      "lineWidth": 2,
+      "fillOpacity": 12,
+      "showPoints": "never",
+      "spanNulls": true,
+      "stacking": {
+       "mode": "none",
+       "group": "A"
+      }
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "table",
+     "placement": "bottom",
+     "calcs": [
+      "lastNotNull",
+      "max"
+     ]
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "id": 10
+  },
+  {
+   "type": "timeseries",
+   "title": "Заповнення черг",
+   "description": "Чим ближче до 1, тим ближче втрата даних.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "h": 8,
+    "w": 12,
+    "x": 12,
+    "y": 16
+   },
+   "targets": [
+    {
+     "expr": "otelcol_exporter_queue_size / otelcol_exporter_queue_capacity",
+     "legendFormat": "{{exporter}} {{pod}}",
+     "refId": "A"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "percentunit",
+     "custom": {
+      "lineWidth": 2,
+      "fillOpacity": 12,
+      "showPoints": "never",
+      "spanNulls": true,
+      "stacking": {
+       "mode": "none",
+       "group": "A"
+      }
+     },
+     "min": 0,
+     "max": 1
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "table",
+     "placement": "bottom",
+     "calcs": [
+      "lastNotNull",
+      "max"
+     ]
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "id": 11
+  },
+  {
+   "type": "row",
+   "title": "Ресурси колекторів",
+   "collapsed": false,
+   "gridPos": {
+    "h": 1,
+    "w": 24,
+    "x": 0,
+    "y": 24
+   },
+   "panels": [],
+   "id": 12
+  },
+  {
+   "type": "timeseries",
+   "title": "Пам'ять колекторів (RSS)",
+   "description": "Ліміти: агент 512Mi, gateway 768Mi. Біля 80% ліміту спрацьовує memory_limiter і дані почнуть відхилятись.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "h": 7,
+    "w": 12,
+    "x": 0,
+    "y": 25
+   },
+   "targets": [
+    {
+     "expr": "otelcol_process_memory_rss",
+     "legendFormat": "{{pod}}",
+     "refId": "A"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "bytes",
+     "custom": {
+      "lineWidth": 2,
+      "fillOpacity": 0,
+      "showPoints": "never",
+      "spanNulls": true,
+      "stacking": {
+       "mode": "none",
+       "group": "A"
+      }
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "table",
+     "placement": "bottom",
+     "calcs": [
+      "lastNotNull",
+      "max"
+     ]
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "id": 13
+  },
+  {
+   "type": "timeseries",
+   "title": "CPU колекторів",
+   "description": "",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "h": 7,
+    "w": 12,
+    "x": 12,
+    "y": 25
+   },
+   "targets": [
+    {
+     "expr": "rate(otelcol_process_cpu_seconds[2m])",
+     "legendFormat": "{{pod}}",
+     "refId": "A"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "cores",
+     "custom": {
+      "lineWidth": 2,
+      "fillOpacity": 0,
+      "showPoints": "never",
+      "spanNulls": true,
+      "stacking": {
+       "mode": "none",
+       "group": "A"
+      }
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "table",
+     "placement": "bottom",
+     "calcs": [
+      "lastNotNull",
+      "max"
+     ]
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "id": 14
+  }
+ ],
+ "links": [
+  {
+   "type": "dashboards",
+   "tags": [
+    "sre"
+   ],
+   "asDropdown": false,
+   "title": "SRE",
+   "icon": "bolt",
+   "includeVars": true,
+   "keepTime": true
+  },
+  {
+   "type": "dashboards",
+   "tags": [
+    "platform"
+   ],
+   "asDropdown": false,
+   "title": "Platform",
+   "icon": "cloud",
+   "includeVars": true,
+   "keepTime": true
+  }
+ ],
+ "annotations": {
+  "list": [
+   {
+    "builtIn": 1,
+    "datasource": {
+     "type": "grafana",
+     "uid": "-- Grafana --"
+    },
+    "enable": true,
+    "hide": true,
+    "iconColor": "rgba(0, 211, 255, 1)",
+    "name": "Annotations & Alerts",
+    "type": "dashboard"
+   },
+   {
+    "name": "Алерти що спрацювали",
+    "datasource": {
+     "type": "prometheus",
+     "uid": "prometheus"
+    },
+    "enable": true,
+    "iconColor": "red",
+    "expr": "ALERTS{alertstate=\"firing\",alertname=~\"ErrorBudget.*|LatencySLO.*\"}",
+    "titleFormat": "{{alertname}}",
+    "textFormat": "{{service_name}} {{k8s_namespace_name}}",
+    "step": "30s"
+   }
+  ]
+ }
+}

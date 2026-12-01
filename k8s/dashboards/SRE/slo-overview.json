@@ -1,0 +1,1341 @@
+{
+ "uid": "slo-overview",
+ "title": "SLO Overview",
+ "tags": [
+  "sre",
+  "slo"
+ ],
+ "description": "Головна сторінка. Відповідає на одне питання: чи ми в межах SLO і скільки бюджету помилок лишилось.",
+ "schemaVersion": 39,
+ "version": 1,
+ "editable": true,
+ "graphTooltip": 1,
+ "time": {
+  "from": "now-3h",
+  "to": "now"
+ },
+ "refresh": "30s",
+ "timezone": "browser",
+ "templating": {
+  "list": [
+   {
+    "name": "env",
+    "label": "Середовище",
+    "type": "query",
+    "datasource": {
+     "type": "prometheus",
+     "uid": "prometheus"
+    },
+    "refresh": 2,
+    "sort": 1,
+    "query": {
+     "query": "label_values(calls_total{service_name=\"demo-api\"}, k8s_namespace_name)",
+     "refId": "v"
+    },
+    "includeAll": true,
+    "multi": true,
+    "allValue": "demo-.*",
+    "current": {
+     "text": "All",
+     "value": "$__all"
+    }
+   }
+  ]
+ },
+ "panels": [
+  {
+   "type": "text",
+   "title": "",
+   "gridPos": {
+    "h": 3,
+    "w": 24,
+    "x": 0,
+    "y": 0
+   },
+   "options": {
+    "mode": "markdown",
+    "content": "**Як читати.** SLO = **99.9%** успішних запитів (health-проби не рахуємо). **Error budget** = дозволені 0.1% помилок. **Burn rate** показує, у скільки разів швидше за норму ми його палимо: `1×` рівно за бюджетом, `6×` це тікет, `14.4×` це пейдж. Далі: клік на сервіс у таблиці → дашборд **Service** → трейси й логи."
+   },
+   "transparent": true,
+   "id": 1
+  },
+  {
+   "type": "row",
+   "title": "Стан зараз",
+   "collapsed": false,
+   "gridPos": {
+    "h": 1,
+    "w": 24,
+    "x": 0,
+    "y": 3
+   },
+   "panels": [],
+   "id": 2
+  },
+  {
+   "type": "stat",
+   "title": "Бюджет помилок лишилось (24h)",
+   "description": "1 = бюджет цілий, 0 = вичерпано, менше 0 = перевитрачено (SLO порушено).",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "h": 5,
+    "w": 6,
+    "x": 0,
+    "y": 4
+   },
+   "targets": [
+    {
+     "expr": "slo:error_budget_remaining:ratio{k8s_namespace_name=~\"$env\"}",
+     "legendFormat": "{{k8s_namespace_name}}",
+     "refId": "A",
+     "instant": false
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "percentunit",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "red",
+        "value": null
+       },
+       {
+        "color": "orange",
+        "value": 0.25
+       },
+       {
+        "color": "yellow",
+        "value": 0.5
+       },
+       {
+        "color": "green",
+        "value": 0.75
+       }
+      ]
+     },
+     "color": {
+      "mode": "thresholds"
+     },
+     "decimals": 1,
+     "max": 1
+    },
+    "overrides": []
+   },
+   "options": {
+    "colorMode": "background",
+    "graphMode": "none",
+    "textMode": "auto",
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ]
+    },
+    "justifyMode": "center"
+   },
+   "id": 3
+  },
+  {
+   "type": "stat",
+   "title": "Доступність (SLI, 24h)",
+   "description": "Частка успішних запитів. Зелений = вище SLO 99.9%.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "h": 5,
+    "w": 6,
+    "x": 6,
+    "y": 4
+   },
+   "targets": [
+    {
+     "expr": "1 - slo:error_ratio:rate24h{k8s_namespace_name=~\"$env\"}",
+     "legendFormat": "{{k8s_namespace_name}}",
+     "refId": "A",
+     "instant": false
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "percentunit",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "red",
+        "value": null
+       },
+       {
+        "color": "orange",
+        "value": 0.995
+       },
+       {
+        "color": "green",
+        "value": 0.999
+       }
+      ]
+     },
+     "color": {
+      "mode": "thresholds"
+     },
+     "decimals": 3
+    },
+    "overrides": []
+   },
+   "options": {
+    "colorMode": "background",
+    "graphMode": "none",
+    "textMode": "auto",
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ]
+    },
+    "justifyMode": "center"
+   },
+   "id": 4
+  },
+  {
+   "type": "stat",
+   "title": "Швидкість спалювання (1h)",
+   "description": "Множник до норми. Жовтий >1, помаранчевий >6 (тікет), червоний >14.4 (пейдж).",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "h": 5,
+    "w": 6,
+    "x": 12,
+    "y": 4
+   },
+   "targets": [
+    {
+     "expr": "slo:burn_rate:1h{k8s_namespace_name=~\"$env\"}",
+     "legendFormat": "{{k8s_namespace_name}}",
+     "refId": "A",
+     "instant": false
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "none",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "green",
+        "value": null
+       },
+       {
+        "color": "yellow",
+        "value": 1
+       },
+       {
+        "color": "orange",
+        "value": 6
+       },
+       {
+        "color": "red",
+        "value": 14.4
+       }
+      ]
+     },
+     "color": {
+      "mode": "thresholds"
+     },
+     "decimals": 2
+    },
+    "overrides": []
+   },
+   "options": {
+    "colorMode": "background",
+    "graphMode": "none",
+    "textMode": "auto",
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ]
+    },
+    "justifyMode": "center"
+   },
+   "id": 5
+  },
+  {
+   "type": "stat",
+   "title": "Алерти, що горять",
+   "description": "Бюджетні й OTel-алерти.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "h": 5,
+    "w": 3,
+    "x": 18,
+    "y": 4
+   },
+   "targets": [
+    {
+     "expr": "count(ALERTS{alertstate=\"firing\",alertname=~\"ErrorBudget.*|LatencySLO.*|Otel.*\"}) or vector(0)",
+     "legendFormat": "",
+     "refId": "A",
+     "instant": false
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "none",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "green",
+        "value": null
+       },
+       {
+        "color": "red",
+        "value": 1
+       }
+      ]
+     },
+     "color": {
+      "mode": "thresholds"
+     },
+     "decimals": 0
+    },
+    "overrides": []
+   },
+   "options": {
+    "colorMode": "background",
+    "graphMode": "none",
+    "textMode": "auto",
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ]
+    },
+    "justifyMode": "center"
+   },
+   "id": 6
+  },
+  {
+   "type": "stat",
+   "title": "Запитів/с",
+   "description": "Користувацький трафік без health-проб.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "h": 5,
+    "w": 3,
+    "x": 21,
+    "y": 4
+   },
+   "targets": [
+    {
+     "expr": "sum(slo:requests:rate5m{k8s_namespace_name=~\"$env\"})",
+     "legendFormat": "",
+     "refId": "A",
+     "instant": false
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "reqps",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "green",
+        "value": null
+       }
+      ]
+     },
+     "color": {
+      "mode": "thresholds"
+     },
+     "decimals": 2
+    },
+    "overrides": []
+   },
+   "options": {
+    "colorMode": "background",
+    "graphMode": "area",
+    "textMode": "auto",
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ]
+    },
+    "justifyMode": "center"
+   },
+   "id": 7
+  },
+  {
+   "type": "row",
+   "title": "Сервіси за середовищами",
+   "collapsed": false,
+   "gridPos": {
+    "h": 1,
+    "w": 24,
+    "x": 0,
+    "y": 9
+   },
+   "panels": [],
+   "id": 8
+  },
+  {
+   "type": "table",
+   "title": "Рівень сервісу",
+   "description": "Один рядок на сервіс і середовище. Колір = чи ми в межах SLO.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "h": 6,
+    "w": 24,
+    "x": 0,
+    "y": 10
+   },
+   "targets": [
+    {
+     "expr": "slo:requests:rate5m{k8s_namespace_name=~\"$env\"}",
+     "refId": "A",
+     "instant": true,
+     "format": "table"
+    },
+    {
+     "expr": "1 - slo:error_ratio:rate24h{k8s_namespace_name=~\"$env\"}",
+     "refId": "B",
+     "instant": true,
+     "format": "table"
+    },
+    {
+     "expr": "slo:error_budget_remaining:ratio{k8s_namespace_name=~\"$env\"}",
+     "refId": "C",
+     "instant": true,
+     "format": "table"
+    },
+    {
+     "expr": "slo:burn_rate:1h{k8s_namespace_name=~\"$env\"}",
+     "refId": "D",
+     "instant": true,
+     "format": "table"
+    },
+    {
+     "expr": "slo:burn_rate:6h{k8s_namespace_name=~\"$env\"}",
+     "refId": "E",
+     "instant": true,
+     "format": "table"
+    },
+    {
+     "expr": "slo:latency_sli:ratio1h{k8s_namespace_name=~\"$env\"}",
+     "refId": "F",
+     "instant": true,
+     "format": "table"
+    }
+   ],
+   "transformations": [
+    {
+     "id": "joinByField",
+     "options": {
+      "byField": "k8s_namespace_name",
+      "mode": "outer"
+     }
+    },
+    {
+     "id": "organize",
+     "options": {
+      "excludeByName": {
+       "Time": true,
+       "__name__": true,
+       "__name__ 0": true,
+       "service_name 0": true,
+       "k8s_namespace_name 0": true,
+       "http_route 0": true,
+       "Time 0": true,
+       "__name__ 1": true,
+       "service_name 1": true,
+       "k8s_namespace_name 1": true,
+       "http_route 1": true,
+       "Time 1": true,
+       "__name__ 2": true,
+       "service_name 2": true,
+       "k8s_namespace_name 2": true,
+       "http_route 2": true,
+       "Time 2": true,
+       "__name__ 3": true,
+       "service_name 3": true,
+       "k8s_namespace_name 3": true,
+       "http_route 3": true,
+       "Time 3": true,
+       "__name__ 4": true,
+       "service_name 4": true,
+       "k8s_namespace_name 4": true,
+       "http_route 4": true,
+       "Time 4": true,
+       "__name__ 5": true,
+       "service_name 5": true,
+       "k8s_namespace_name 5": true,
+       "http_route 5": true,
+       "Time 5": true,
+       "__name__ 6": true,
+       "service_name 6": true,
+       "k8s_namespace_name 6": true,
+       "http_route 6": true,
+       "Time 6": true,
+       "__name__ 7": true,
+       "service_name 7": true,
+       "k8s_namespace_name 7": true,
+       "http_route 7": true,
+       "Time 7": true,
+       "__name__ 8": true,
+       "service_name 8": true,
+       "k8s_namespace_name 8": true,
+       "http_route 8": true,
+       "Time 8": true,
+       "__name__ 9": true,
+       "service_name 9": true,
+       "k8s_namespace_name 9": true,
+       "http_route 9": true,
+       "Time 9": true,
+       "__name__ 10": true,
+       "service_name 10": true,
+       "k8s_namespace_name 10": true,
+       "http_route 10": true,
+       "Time 10": true,
+       "__name__ 11": true,
+       "service_name 11": true,
+       "k8s_namespace_name 11": true,
+       "http_route 11": true,
+       "Time 11": true
+      },
+      "renameByName": {
+       "Value #A": "RPS",
+       "Value #B": "Доступність 24h",
+       "Value #C": "Бюджет",
+       "Value #D": "Burn 1h",
+       "Value #E": "Burn 6h",
+       "Value #F": "Швидше 500мс (1h)",
+       "Value": "RPS"
+      }
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "cellOptions": {
+       "type": "auto"
+      }
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Доступність 24h"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "percentunit"
+       },
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "color-background",
+         "mode": "gradient"
+        }
+       },
+       {
+        "id": "thresholds",
+        "value": {
+         "mode": "absolute",
+         "steps": [
+          {
+           "color": "red",
+           "value": null
+          },
+          {
+           "color": "orange",
+           "value": 0.995
+          },
+          {
+           "color": "green",
+           "value": 0.999
+          }
+         ]
+        }
+       },
+       {
+        "id": "color",
+        "value": {
+         "mode": "thresholds"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Бюджет"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "percentunit"
+       },
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "color-background",
+         "mode": "gradient"
+        }
+       },
+       {
+        "id": "thresholds",
+        "value": {
+         "mode": "absolute",
+         "steps": [
+          {
+           "color": "red",
+           "value": null
+          },
+          {
+           "color": "orange",
+           "value": 0.25
+          },
+          {
+           "color": "yellow",
+           "value": 0.5
+          },
+          {
+           "color": "green",
+           "value": 0.75
+          }
+         ]
+        }
+       },
+       {
+        "id": "color",
+        "value": {
+         "mode": "thresholds"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Burn 1h"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "none"
+       },
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "color-background",
+         "mode": "gradient"
+        }
+       },
+       {
+        "id": "thresholds",
+        "value": {
+         "mode": "absolute",
+         "steps": [
+          {
+           "color": "green",
+           "value": null
+          },
+          {
+           "color": "yellow",
+           "value": 1
+          },
+          {
+           "color": "orange",
+           "value": 6
+          },
+          {
+           "color": "red",
+           "value": 14.4
+          }
+         ]
+        }
+       },
+       {
+        "id": "color",
+        "value": {
+         "mode": "thresholds"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Burn 6h"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "none"
+       },
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "color-background",
+         "mode": "gradient"
+        }
+       },
+       {
+        "id": "thresholds",
+        "value": {
+         "mode": "absolute",
+         "steps": [
+          {
+           "color": "green",
+           "value": null
+          },
+          {
+           "color": "yellow",
+           "value": 1
+          },
+          {
+           "color": "orange",
+           "value": 6
+          },
+          {
+           "color": "red",
+           "value": 14.4
+          }
+         ]
+        }
+       },
+       {
+        "id": "color",
+        "value": {
+         "mode": "thresholds"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Швидше 500мс (1h)"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "percentunit"
+       },
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "color-background",
+         "mode": "gradient"
+        }
+       },
+       {
+        "id": "thresholds",
+        "value": {
+         "mode": "absolute",
+         "steps": [
+          {
+           "color": "red",
+           "value": null
+          },
+          {
+           "color": "green",
+           "value": 0.99
+          }
+         ]
+        }
+       },
+       {
+        "id": "color",
+        "value": {
+         "mode": "thresholds"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "RPS"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "reqps"
+       },
+       {
+        "id": "decimals",
+        "value": 2
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "service_name"
+      },
+      "properties": [
+       {
+        "id": "displayName",
+        "value": "Сервіс"
+       },
+       {
+        "id": "links",
+        "value": [
+         {
+          "title": "Відкрити сервіс",
+          "url": "/d/service-demo-api?var-env=${__data.fields.k8s_namespace_name}&${__url_time_range}"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "k8s_namespace_name"
+      },
+      "properties": [
+       {
+        "id": "displayName",
+        "value": "Середовище"
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "showHeader": true,
+    "sortBy": [
+     {
+      "displayName": "Бюджет",
+      "desc": true
+     }
+    ]
+   },
+   "id": 9
+  },
+  {
+   "type": "row",
+   "title": "Динаміка",
+   "collapsed": false,
+   "gridPos": {
+    "h": 1,
+    "w": 24,
+    "x": 0,
+    "y": 16
+   },
+   "panels": [],
+   "id": 10
+  },
+  {
+   "type": "timeseries",
+   "title": "Burn rate: коли б спрацювали алерти",
+   "description": "Алерт Fast: 1h > 14.4 і 5m > 14.4. Slow: 6h > 6 і 30m > 6. Лінії це пороги.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "h": 8,
+    "w": 12,
+    "x": 0,
+    "y": 17
+   },
+   "targets": [
+    {
+     "expr": "slo:burn_rate:1h{k8s_namespace_name=~\"$env\"}",
+     "legendFormat": "1h {{k8s_namespace_name}}",
+     "refId": "A"
+    },
+    {
+     "expr": "slo:burn_rate:6h{k8s_namespace_name=~\"$env\"}",
+     "legendFormat": "6h {{k8s_namespace_name}}",
+     "refId": "B"
+    },
+    {
+     "expr": "vector(14.4)",
+     "legendFormat": "поріг пейджа",
+     "refId": "C"
+    },
+    {
+     "expr": "vector(6)",
+     "legendFormat": "поріг тікета",
+     "refId": "D"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "none",
+     "custom": {
+      "lineWidth": 2,
+      "fillOpacity": 12,
+      "showPoints": "never",
+      "spanNulls": true,
+      "stacking": {
+       "mode": "none",
+       "group": "A"
+      }
+     },
+     "min": 0
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "поріг пейджа"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "red"
+        }
+       },
+       {
+        "id": "custom.lineStyle",
+        "value": {
+         "fill": "dash",
+         "dash": [
+          10,
+          10
+         ]
+        }
+       },
+       {
+        "id": "custom.fillOpacity",
+        "value": 0
+       },
+       {
+        "id": "custom.lineWidth",
+        "value": 1
+       },
+       {
+        "id": "custom.showPoints",
+        "value": "never"
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "поріг тікета"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "orange"
+        }
+       },
+       {
+        "id": "custom.lineStyle",
+        "value": {
+         "fill": "dash",
+         "dash": [
+          10,
+          10
+         ]
+        }
+       },
+       {
+        "id": "custom.fillOpacity",
+        "value": 0
+       },
+       {
+        "id": "custom.lineWidth",
+        "value": 1
+       },
+       {
+        "id": "custom.showPoints",
+        "value": "never"
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "legend": {
+     "displayMode": "table",
+     "placement": "bottom",
+     "calcs": [
+      "lastNotNull",
+      "max"
+     ]
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "id": 11
+  },
+  {
+   "type": "timeseries",
+   "title": "Бюджет помилок лишилось",
+   "description": "Кожна помилка зменшує бюджет. Пряма вниз = ми палимо бюджет.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "h": 8,
+    "w": 12,
+    "x": 12,
+    "y": 17
+   },
+   "targets": [
+    {
+     "expr": "slo:error_budget_remaining:ratio{k8s_namespace_name=~\"$env\"}",
+     "legendFormat": "{{k8s_namespace_name}}",
+     "refId": "A"
+    },
+    {
+     "expr": "vector(0)",
+     "legendFormat": "вичерпано",
+     "refId": "B"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "percentunit",
+     "custom": {
+      "lineWidth": 2,
+      "fillOpacity": 8,
+      "showPoints": "never",
+      "spanNulls": true,
+      "stacking": {
+       "mode": "none",
+       "group": "A"
+      }
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "вичерпано"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "red"
+        }
+       },
+       {
+        "id": "custom.lineStyle",
+        "value": {
+         "fill": "dash",
+         "dash": [
+          10,
+          10
+         ]
+        }
+       },
+       {
+        "id": "custom.fillOpacity",
+        "value": 0
+       },
+       {
+        "id": "custom.lineWidth",
+        "value": 1
+       },
+       {
+        "id": "custom.showPoints",
+        "value": "never"
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "legend": {
+     "displayMode": "table",
+     "placement": "bottom",
+     "calcs": [
+      "lastNotNull",
+      "max"
+     ]
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "id": 12
+  },
+  {
+   "type": "timeseries",
+   "title": "Доступність проти SLO",
+   "description": "SLI за 5 хв. Нижче лінії SLO = ми порушуємо ціль у цю мить.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "h": 8,
+    "w": 12,
+    "x": 0,
+    "y": 25
+   },
+   "targets": [
+    {
+     "expr": "1 - slo:error_ratio:rate5m{k8s_namespace_name=~\"$env\"}",
+     "legendFormat": "{{k8s_namespace_name}} 5m",
+     "refId": "A"
+    },
+    {
+     "expr": "slo:objective:ratio",
+     "legendFormat": "SLO",
+     "refId": "B"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "percentunit",
+     "custom": {
+      "lineWidth": 2,
+      "fillOpacity": 12,
+      "showPoints": "never",
+      "spanNulls": true,
+      "stacking": {
+       "mode": "none",
+       "group": "A"
+      }
+     },
+     "min": 0.98,
+     "max": 1
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "SLO"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "green"
+        }
+       },
+       {
+        "id": "custom.lineStyle",
+        "value": {
+         "fill": "dash",
+         "dash": [
+          10,
+          10
+         ]
+        }
+       },
+       {
+        "id": "custom.fillOpacity",
+        "value": 0
+       },
+       {
+        "id": "custom.lineWidth",
+        "value": 1
+       },
+       {
+        "id": "custom.showPoints",
+        "value": "never"
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "legend": {
+     "displayMode": "table",
+     "placement": "bottom",
+     "calcs": [
+      "lastNotNull",
+      "max"
+     ]
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "id": 13
+  },
+  {
+   "type": "timeseries",
+   "title": "Латентність: частка запитів швидше 500 мс",
+   "description": "Ціль 99%. Ліміт 500 мс.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "h": 8,
+    "w": 12,
+    "x": 12,
+    "y": 25
+   },
+   "targets": [
+    {
+     "expr": "slo:latency_sli:ratio5m{k8s_namespace_name=~\"$env\"}",
+     "legendFormat": "{{k8s_namespace_name}}",
+     "refId": "A"
+    },
+    {
+     "expr": "vector(0.99)",
+     "legendFormat": "ціль 99%",
+     "refId": "B"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "percentunit",
+     "custom": {
+      "lineWidth": 2,
+      "fillOpacity": 12,
+      "showPoints": "never",
+      "spanNulls": true,
+      "stacking": {
+       "mode": "none",
+       "group": "A"
+      }
+     },
+     "min": 0.9,
+     "max": 1
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "ціль 99%"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "green"
+        }
+       },
+       {
+        "id": "custom.lineStyle",
+        "value": {
+         "fill": "dash",
+         "dash": [
+          10,
+          10
+         ]
+        }
+       },
+       {
+        "id": "custom.fillOpacity",
+        "value": 0
+       },
+       {
+        "id": "custom.lineWidth",
+        "value": 1
+       },
+       {
+        "id": "custom.showPoints",
+        "value": "never"
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "legend": {
+     "displayMode": "table",
+     "placement": "bottom",
+     "calcs": [
+      "lastNotNull",
+      "max"
+     ]
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "id": 14
+  }
+ ],
+ "links": [
+  {
+   "type": "dashboards",
+   "tags": [
+    "sre"
+   ],
+   "asDropdown": false,
+   "title": "SRE",
+   "icon": "bolt",
+   "includeVars": true,
+   "keepTime": true
+  },
+  {
+   "type": "dashboards",
+   "tags": [
+    "platform"
+   ],
+   "asDropdown": false,
+   "title": "Platform",
+   "icon": "cloud",
+   "includeVars": true,
+   "keepTime": true
+  }
+ ],
+ "annotations": {
+  "list": [
+   {
+    "builtIn": 1,
+    "datasource": {
+     "type": "grafana",
+     "uid": "-- Grafana --"
+    },
+    "enable": true,
+    "hide": true,
+    "iconColor": "rgba(0, 211, 255, 1)",
+    "name": "Annotations & Alerts",
+    "type": "dashboard"
+   },
+   {
+    "name": "Алерти що спрацювали",
+    "datasource": {
+     "type": "prometheus",
+     "uid": "prometheus"
+    },
+    "enable": true,
+    "iconColor": "red",
+    "expr": "ALERTS{alertstate=\"firing\",alertname=~\"ErrorBudget.*|LatencySLO.*\"}",
+    "titleFormat": "{{alertname}}",
+    "textFormat": "{{service_name}} {{k8s_namespace_name}}",
+    "step": "30s"
+   }
+  ]
+ }
+}

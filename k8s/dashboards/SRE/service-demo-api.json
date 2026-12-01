@@ -1,0 +1,1635 @@
+{
+ "uid": "service-demo-api",
+ "title": "Service: demo-api",
+ "tags": [
+  "sre",
+  "service"
+ ],
+ "description": "RED-метод (Rate, Errors, Duration) + трейси + логи + залежності + насичення одного сервісу.",
+ "schemaVersion": 39,
+ "version": 1,
+ "editable": true,
+ "graphTooltip": 1,
+ "time": {
+  "from": "now-3h",
+  "to": "now"
+ },
+ "refresh": "30s",
+ "timezone": "browser",
+ "templating": {
+  "list": [
+   {
+    "name": "env",
+    "label": "Середовище",
+    "type": "query",
+    "datasource": {
+     "type": "prometheus",
+     "uid": "prometheus"
+    },
+    "refresh": 2,
+    "sort": 1,
+    "query": {
+     "query": "label_values(calls_total{service_name=\"demo-api\"}, k8s_namespace_name)",
+     "refId": "v"
+    },
+    "includeAll": false,
+    "multi": false,
+    "allValue": "demo-.*",
+    "current": {
+     "text": "demo-stage",
+     "value": "demo-stage"
+    }
+   },
+   {
+    "name": "route",
+    "label": "Маршрут",
+    "type": "query",
+    "datasource": {
+     "type": "prometheus",
+     "uid": "prometheus"
+    },
+    "refresh": 2,
+    "sort": 1,
+    "includeAll": true,
+    "allValue": ".+",
+    "multi": false,
+    "current": {
+     "text": "All",
+     "value": "$__all"
+    },
+    "query": {
+     "query": "label_values(calls_total{service_name=\"demo-api\",span_kind=\"SPAN_KIND_SERVER\",http_route!~\"/healthz|/readyz\"}, http_route)",
+     "refId": "r"
+    }
+   }
+  ]
+ },
+ "panels": [
+  {
+   "type": "text",
+   "title": "",
+   "gridPos": {
+    "h": 2,
+    "w": 24,
+    "x": 0,
+    "y": 0
+   },
+   "options": {
+    "mode": "markdown",
+    "content": "Дивись зверху вниз: **чи погано** (RED) → **де саме** (маршрути) → **який запит** (трейси) → **чому** (логи) → **від чого залежить** (БД) → **чи не тісно** (ресурси). Змінні зверху: середовище й маршрут."
+   },
+   "transparent": true,
+   "id": 1
+  },
+  {
+   "type": "row",
+   "title": "Золоті сигнали (RED)",
+   "collapsed": false,
+   "gridPos": {
+    "h": 1,
+    "w": 24,
+    "x": 0,
+    "y": 2
+   },
+   "panels": [],
+   "id": 2
+  },
+  {
+   "type": "stat",
+   "title": "Запитів/с",
+   "description": "Rate.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "h": 4,
+    "w": 4,
+    "x": 0,
+    "y": 3
+   },
+   "targets": [
+    {
+     "expr": "sum(rate(calls_total{service_name=\"demo-api\",span_kind=\"SPAN_KIND_SERVER\",http_route!~\"/healthz|/readyz\",k8s_namespace_name=\"$env\",http_route=~\"$route\"}[5m]))",
+     "legendFormat": "",
+     "refId": "A",
+     "instant": false
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "reqps",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "green",
+        "value": null
+       }
+      ]
+     },
+     "color": {
+      "mode": "thresholds"
+     },
+     "decimals": 2
+    },
+    "overrides": []
+   },
+   "options": {
+    "colorMode": "background",
+    "graphMode": "area",
+    "textMode": "auto",
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ]
+    },
+    "justifyMode": "center"
+   },
+   "id": 3
+  },
+  {
+   "type": "stat",
+   "title": "Помилки %",
+   "description": "Errors. SLO допускає 0.1%.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "h": 4,
+    "w": 4,
+    "x": 4,
+    "y": 3
+   },
+   "targets": [
+    {
+     "expr": "100 * (sum(rate(calls_total{service_name=\"demo-api\",span_kind=\"SPAN_KIND_SERVER\",http_route!~\"/healthz|/readyz\",k8s_namespace_name=\"$env\",http_route=~\"$route\",status_code=\"STATUS_CODE_ERROR\"}[5m])) or vector(0)) / sum(rate(calls_total{service_name=\"demo-api\",span_kind=\"SPAN_KIND_SERVER\",http_route!~\"/healthz|/readyz\",k8s_namespace_name=\"$env\",http_route=~\"$route\"}[5m]))",
+     "legendFormat": "",
+     "refId": "A",
+     "instant": false
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "percent",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "green",
+        "value": null
+       },
+       {
+        "color": "yellow",
+        "value": 0.1
+       },
+       {
+        "color": "orange",
+        "value": 1
+       },
+       {
+        "color": "red",
+        "value": 5
+       }
+      ]
+     },
+     "color": {
+      "mode": "thresholds"
+     },
+     "decimals": 2
+    },
+    "overrides": []
+   },
+   "options": {
+    "colorMode": "background",
+    "graphMode": "area",
+    "textMode": "auto",
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ]
+    },
+    "justifyMode": "center"
+   },
+   "id": 4
+  },
+  {
+   "type": "stat",
+   "title": "Затримка p95",
+   "description": "Duration. Ліміт SLO 500 мс.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "h": 4,
+    "w": 4,
+    "x": 8,
+    "y": 3
+   },
+   "targets": [
+    {
+     "expr": "histogram_quantile(0.95, sum by (le) (rate(duration_milliseconds_bucket{service_name=\"demo-api\",span_kind=\"SPAN_KIND_SERVER\",http_route!~\"/healthz|/readyz\",k8s_namespace_name=\"$env\",http_route=~\"$route\"}[5m])))",
+     "legendFormat": "",
+     "refId": "A",
+     "instant": false
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "ms",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "green",
+        "value": null
+       },
+       {
+        "color": "yellow",
+        "value": 250
+       },
+       {
+        "color": "red",
+        "value": 500
+       }
+      ]
+     },
+     "color": {
+      "mode": "thresholds"
+     },
+     "decimals": 0
+    },
+    "overrides": []
+   },
+   "options": {
+    "colorMode": "background",
+    "graphMode": "area",
+    "textMode": "auto",
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ]
+    },
+    "justifyMode": "center"
+   },
+   "id": 5
+  },
+  {
+   "type": "stat",
+   "title": "Доступність 24h",
+   "description": "SLI за 24 години (усі маршрути).",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "h": 4,
+    "w": 4,
+    "x": 12,
+    "y": 3
+   },
+   "targets": [
+    {
+     "expr": "1 - slo:error_ratio:rate24h{service_name=\"demo-api\",k8s_namespace_name=\"$env\"}",
+     "legendFormat": "",
+     "refId": "A",
+     "instant": false
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "percentunit",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "red",
+        "value": null
+       },
+       {
+        "color": "orange",
+        "value": 0.995
+       },
+       {
+        "color": "green",
+        "value": 0.999
+       }
+      ]
+     },
+     "color": {
+      "mode": "thresholds"
+     },
+     "decimals": 3
+    },
+    "overrides": []
+   },
+   "options": {
+    "colorMode": "background",
+    "graphMode": "none",
+    "textMode": "auto",
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ]
+    },
+    "justifyMode": "center"
+   },
+   "id": 6
+  },
+  {
+   "type": "stat",
+   "title": "Бюджет лишилось",
+   "description": "Error budget за 24h.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "h": 4,
+    "w": 4,
+    "x": 16,
+    "y": 3
+   },
+   "targets": [
+    {
+     "expr": "slo:error_budget_remaining:ratio{service_name=\"demo-api\",k8s_namespace_name=\"$env\"}",
+     "legendFormat": "",
+     "refId": "A",
+     "instant": false
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "percentunit",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "red",
+        "value": null
+       },
+       {
+        "color": "orange",
+        "value": 0.25
+       },
+       {
+        "color": "yellow",
+        "value": 0.5
+       },
+       {
+        "color": "green",
+        "value": 0.75
+       }
+      ]
+     },
+     "color": {
+      "mode": "thresholds"
+     },
+     "decimals": 1,
+     "max": 1
+    },
+    "overrides": []
+   },
+   "options": {
+    "colorMode": "background",
+    "graphMode": "none",
+    "textMode": "auto",
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ]
+    },
+    "justifyMode": "center"
+   },
+   "id": 7
+  },
+  {
+   "type": "stat",
+   "title": "Burn 1h",
+   "description": "Множник до норми.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "h": 4,
+    "w": 4,
+    "x": 20,
+    "y": 3
+   },
+   "targets": [
+    {
+     "expr": "slo:burn_rate:1h{service_name=\"demo-api\",k8s_namespace_name=\"$env\"}",
+     "legendFormat": "",
+     "refId": "A",
+     "instant": false
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "none",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "green",
+        "value": null
+       },
+       {
+        "color": "yellow",
+        "value": 1
+       },
+       {
+        "color": "orange",
+        "value": 6
+       },
+       {
+        "color": "red",
+        "value": 14.4
+       }
+      ]
+     },
+     "color": {
+      "mode": "thresholds"
+     },
+     "decimals": 2
+    },
+    "overrides": []
+   },
+   "options": {
+    "colorMode": "background",
+    "graphMode": "none",
+    "textMode": "auto",
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ]
+    },
+    "justifyMode": "center"
+   },
+   "id": 8
+  },
+  {
+   "type": "timeseries",
+   "title": "Трафік за статусом",
+   "description": "Стек за HTTP-статусом.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "h": 8,
+    "w": 8,
+    "x": 0,
+    "y": 7
+   },
+   "targets": [
+    {
+     "expr": "sum by (http_status_code) (rate(calls_total{service_name=\"demo-api\",span_kind=\"SPAN_KIND_SERVER\",http_route!~\"/healthz|/readyz\",k8s_namespace_name=\"$env\",http_route=~\"$route\"}[5m]))",
+     "legendFormat": "{{http_status_code}}",
+     "refId": "A"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "reqps",
+     "custom": {
+      "lineWidth": 2,
+      "fillOpacity": 12,
+      "showPoints": "never",
+      "spanNulls": true,
+      "stacking": {
+       "mode": "normal",
+       "group": "A"
+      }
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "table",
+     "placement": "bottom",
+     "calcs": [
+      "lastNotNull",
+      "max"
+     ]
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "id": 9
+  },
+  {
+   "type": "timeseries",
+   "title": "Затримка p50 / p95 / p99",
+   "description": "Перцентилі з гістограми spanmetrics (рахуються зі ВСІХ трейсів, не лише збережених).",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "h": 8,
+    "w": 8,
+    "x": 8,
+    "y": 7
+   },
+   "targets": [
+    {
+     "expr": "histogram_quantile(0.5, sum by (le) (rate(duration_milliseconds_bucket{service_name=\"demo-api\",span_kind=\"SPAN_KIND_SERVER\",http_route!~\"/healthz|/readyz\",k8s_namespace_name=\"$env\",http_route=~\"$route\"}[5m])))",
+     "legendFormat": "p50",
+     "refId": "A"
+    },
+    {
+     "expr": "histogram_quantile(0.95, sum by (le) (rate(duration_milliseconds_bucket{service_name=\"demo-api\",span_kind=\"SPAN_KIND_SERVER\",http_route!~\"/healthz|/readyz\",k8s_namespace_name=\"$env\",http_route=~\"$route\"}[5m])))",
+     "legendFormat": "p95",
+     "refId": "B"
+    },
+    {
+     "expr": "histogram_quantile(0.99, sum by (le) (rate(duration_milliseconds_bucket{service_name=\"demo-api\",span_kind=\"SPAN_KIND_SERVER\",http_route!~\"/healthz|/readyz\",k8s_namespace_name=\"$env\",http_route=~\"$route\"}[5m])))",
+     "legendFormat": "p99",
+     "refId": "C"
+    },
+    {
+     "expr": "vector(500)",
+     "legendFormat": "SLO 500мс",
+     "refId": "D"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "ms",
+     "custom": {
+      "lineWidth": 2,
+      "fillOpacity": 12,
+      "showPoints": "never",
+      "spanNulls": true,
+      "stacking": {
+       "mode": "none",
+       "group": "A"
+      }
+     },
+     "min": 0
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "SLO 500мс"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "red"
+        }
+       },
+       {
+        "id": "custom.lineStyle",
+        "value": {
+         "fill": "dash",
+         "dash": [
+          10,
+          10
+         ]
+        }
+       },
+       {
+        "id": "custom.fillOpacity",
+        "value": 0
+       },
+       {
+        "id": "custom.lineWidth",
+        "value": 1
+       },
+       {
+        "id": "custom.showPoints",
+        "value": "never"
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "legend": {
+     "displayMode": "table",
+     "placement": "bottom",
+     "calcs": [
+      "lastNotNull",
+      "max"
+     ]
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "id": 10
+  },
+  {
+   "type": "timeseries",
+   "title": "Частка помилок",
+   "description": "Лінія = бюджет SLO (0.1%).",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "h": 8,
+    "w": 8,
+    "x": 16,
+    "y": 7
+   },
+   "targets": [
+    {
+     "expr": "100 * (sum(rate(calls_total{service_name=\"demo-api\",span_kind=\"SPAN_KIND_SERVER\",http_route!~\"/healthz|/readyz\",k8s_namespace_name=\"$env\",http_route=~\"$route\",status_code=\"STATUS_CODE_ERROR\"}[5m])) or vector(0)) / sum(rate(calls_total{service_name=\"demo-api\",span_kind=\"SPAN_KIND_SERVER\",http_route!~\"/healthz|/readyz\",k8s_namespace_name=\"$env\",http_route=~\"$route\"}[5m]))",
+     "legendFormat": "помилки %",
+     "refId": "A"
+    },
+    {
+     "expr": "vector(0.1)",
+     "legendFormat": "бюджет 0.1%",
+     "refId": "B"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "percent",
+     "custom": {
+      "lineWidth": 2,
+      "fillOpacity": 12,
+      "showPoints": "never",
+      "spanNulls": true,
+      "stacking": {
+       "mode": "none",
+       "group": "A"
+      }
+     },
+     "min": 0
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "бюджет 0.1%"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "orange"
+        }
+       },
+       {
+        "id": "custom.lineStyle",
+        "value": {
+         "fill": "dash",
+         "dash": [
+          10,
+          10
+         ]
+        }
+       },
+       {
+        "id": "custom.fillOpacity",
+        "value": 0
+       },
+       {
+        "id": "custom.lineWidth",
+        "value": 1
+       },
+       {
+        "id": "custom.showPoints",
+        "value": "never"
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "legend": {
+     "displayMode": "table",
+     "placement": "bottom",
+     "calcs": [
+      "lastNotNull",
+      "max"
+     ]
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "id": 11
+  },
+  {
+   "type": "row",
+   "title": "Де саме: маршрути",
+   "collapsed": false,
+   "gridPos": {
+    "h": 1,
+    "w": 24,
+    "x": 0,
+    "y": 15
+   },
+   "panels": [],
+   "id": 12
+  },
+  {
+   "type": "table",
+   "title": "RED по маршрутах",
+   "description": "Кожен маршрут окремо. Сортуй за помилками чи затримкою.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "h": 6,
+    "w": 24,
+    "x": 0,
+    "y": 16
+   },
+   "targets": [
+    {
+     "expr": "sum by (http_route) (rate(calls_total{service_name=\"demo-api\",span_kind=\"SPAN_KIND_SERVER\",http_route!~\"/healthz|/readyz\",k8s_namespace_name=\"$env\",http_route=~\"$route\"}[5m]))",
+     "refId": "A",
+     "instant": true,
+     "format": "table"
+    },
+    {
+     "expr": "100 * (sum by (http_route) (rate(calls_total{service_name=\"demo-api\",span_kind=\"SPAN_KIND_SERVER\",http_route!~\"/healthz|/readyz\",k8s_namespace_name=\"$env\",http_route=~\"$route\",status_code=\"STATUS_CODE_ERROR\"}[5m])) or (0 * sum by (http_route) (rate(calls_total{service_name=\"demo-api\",span_kind=\"SPAN_KIND_SERVER\",http_route!~\"/healthz|/readyz\",k8s_namespace_name=\"$env\",http_route=~\"$route\"}[5m])))) / sum by (http_route) (rate(calls_total{service_name=\"demo-api\",span_kind=\"SPAN_KIND_SERVER\",http_route!~\"/healthz|/readyz\",k8s_namespace_name=\"$env\",http_route=~\"$route\"}[5m]))",
+     "refId": "B",
+     "instant": true,
+     "format": "table"
+    },
+    {
+     "expr": "histogram_quantile(0.95, sum by (http_route, le) (rate(duration_milliseconds_bucket{service_name=\"demo-api\",span_kind=\"SPAN_KIND_SERVER\",http_route!~\"/healthz|/readyz\",k8s_namespace_name=\"$env\",http_route=~\"$route\"}[5m])))",
+     "refId": "C",
+     "instant": true,
+     "format": "table"
+    }
+   ],
+   "transformations": [
+    {
+     "id": "joinByField",
+     "options": {
+      "byField": "http_route",
+      "mode": "outer"
+     }
+    },
+    {
+     "id": "organize",
+     "options": {
+      "excludeByName": {
+       "Time": true,
+       "__name__": true,
+       "__name__ 0": true,
+       "service_name 0": true,
+       "k8s_namespace_name 0": true,
+       "http_route 0": true,
+       "Time 0": true,
+       "__name__ 1": true,
+       "service_name 1": true,
+       "k8s_namespace_name 1": true,
+       "http_route 1": true,
+       "Time 1": true,
+       "__name__ 2": true,
+       "service_name 2": true,
+       "k8s_namespace_name 2": true,
+       "http_route 2": true,
+       "Time 2": true,
+       "__name__ 3": true,
+       "service_name 3": true,
+       "k8s_namespace_name 3": true,
+       "http_route 3": true,
+       "Time 3": true,
+       "__name__ 4": true,
+       "service_name 4": true,
+       "k8s_namespace_name 4": true,
+       "http_route 4": true,
+       "Time 4": true,
+       "__name__ 5": true,
+       "service_name 5": true,
+       "k8s_namespace_name 5": true,
+       "http_route 5": true,
+       "Time 5": true,
+       "__name__ 6": true,
+       "service_name 6": true,
+       "k8s_namespace_name 6": true,
+       "http_route 6": true,
+       "Time 6": true,
+       "__name__ 7": true,
+       "service_name 7": true,
+       "k8s_namespace_name 7": true,
+       "http_route 7": true,
+       "Time 7": true,
+       "__name__ 8": true,
+       "service_name 8": true,
+       "k8s_namespace_name 8": true,
+       "http_route 8": true,
+       "Time 8": true,
+       "__name__ 9": true,
+       "service_name 9": true,
+       "k8s_namespace_name 9": true,
+       "http_route 9": true,
+       "Time 9": true,
+       "__name__ 10": true,
+       "service_name 10": true,
+       "k8s_namespace_name 10": true,
+       "http_route 10": true,
+       "Time 10": true,
+       "__name__ 11": true,
+       "service_name 11": true,
+       "k8s_namespace_name 11": true,
+       "http_route 11": true,
+       "Time 11": true
+      },
+      "renameByName": {
+       "Value #A": "RPS",
+       "Value #B": "Помилки %",
+       "Value #C": "p95 мс",
+       "Value": "RPS"
+      }
+     }
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "custom": {
+      "cellOptions": {
+       "type": "auto"
+      }
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "Помилки %"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "percent"
+       },
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "color-background",
+         "mode": "gradient"
+        }
+       },
+       {
+        "id": "thresholds",
+        "value": {
+         "mode": "absolute",
+         "steps": [
+          {
+           "color": "green",
+           "value": null
+          },
+          {
+           "color": "yellow",
+           "value": 0.1
+          },
+          {
+           "color": "orange",
+           "value": 1
+          },
+          {
+           "color": "red",
+           "value": 5
+          }
+         ]
+        }
+       },
+       {
+        "id": "color",
+        "value": {
+         "mode": "thresholds"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "p95 мс"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "ms"
+       },
+       {
+        "id": "custom.cellOptions",
+        "value": {
+         "type": "color-background",
+         "mode": "gradient"
+        }
+       },
+       {
+        "id": "thresholds",
+        "value": {
+         "mode": "absolute",
+         "steps": [
+          {
+           "color": "green",
+           "value": null
+          },
+          {
+           "color": "yellow",
+           "value": 250
+          },
+          {
+           "color": "red",
+           "value": 500
+          }
+         ]
+        }
+       },
+       {
+        "id": "color",
+        "value": {
+         "mode": "thresholds"
+        }
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "RPS"
+      },
+      "properties": [
+       {
+        "id": "unit",
+        "value": "reqps"
+       },
+       {
+        "id": "decimals",
+        "value": 2
+       }
+      ]
+     },
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "http_route"
+      },
+      "properties": [
+       {
+        "id": "displayName",
+        "value": "Маршрут"
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "showHeader": true,
+    "sortBy": [
+     {
+      "displayName": "Помилки %",
+      "desc": true
+     }
+    ]
+   },
+   "id": 13
+  },
+  {
+   "type": "row",
+   "title": "Який запит: трейси (Tempo)",
+   "collapsed": false,
+   "gridPos": {
+    "h": 1,
+    "w": 24,
+    "x": 0,
+    "y": 22
+   },
+   "panels": [],
+   "id": 14
+  },
+  {
+   "type": "table",
+   "title": "Трейси з помилками",
+   "description": "Клік на traceID відкриває трейс: видно, який спан зламався й де пішов час.",
+   "datasource": {
+    "type": "tempo",
+    "uid": "tempo"
+   },
+   "gridPos": {
+    "h": 9,
+    "w": 12,
+    "x": 0,
+    "y": 23
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "queryType": "traceql",
+     "query": "{ resource.service.name = \"demo-api\" && resource.k8s.namespace.name = \"$env\" && status = error }",
+     "limit": 20,
+     "tableType": "traces"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {},
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "traceID"
+      },
+      "properties": [
+       {
+        "id": "links",
+        "value": [
+         {
+          "title": "Відкрити трейс",
+          "url": "/explore?left=%7B%22datasource%22:%22tempo%22,%22queries%22:%5B%7B%22refId%22:%22A%22,%22queryType%22:%22traceql%22,%22query%22:%22${__value.raw}%22%7D%5D%7D"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "showHeader": true
+   },
+   "id": 15
+  },
+  {
+   "type": "table",
+   "title": "Найповільніші трейси",
+   "description": "Серверні спани без проб. Сортуй за тривалістю.",
+   "datasource": {
+    "type": "tempo",
+    "uid": "tempo"
+   },
+   "gridPos": {
+    "h": 9,
+    "w": 12,
+    "x": 12,
+    "y": 23
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "queryType": "traceql",
+     "query": "{ resource.service.name = \"demo-api\" && resource.k8s.namespace.name = \"$env\" && span.http.route != \"/healthz\" && span.http.route != \"/readyz\" && kind = server } | select(span.http.route)",
+     "limit": 20,
+     "tableType": "traces"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {},
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "traceID"
+      },
+      "properties": [
+       {
+        "id": "links",
+        "value": [
+         {
+          "title": "Відкрити трейс",
+          "url": "/explore?left=%7B%22datasource%22:%22tempo%22,%22queries%22:%5B%7B%22refId%22:%22A%22,%22queryType%22:%22traceql%22,%22query%22:%22${__value.raw}%22%7D%5D%7D"
+         }
+        ]
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "showHeader": true
+   },
+   "id": 16
+  },
+  {
+   "type": "row",
+   "title": "Чому: логи (Loki)",
+   "collapsed": false,
+   "gridPos": {
+    "h": 1,
+    "w": 24,
+    "x": 0,
+    "y": 32
+   },
+   "panels": [],
+   "id": 17
+  },
+  {
+   "type": "logs",
+   "title": "Помилки й попередження",
+   "description": "Тільки проблемні рядки. У кожному є trace_id=…: клік на нього відкриває трейс.",
+   "datasource": {
+    "type": "loki",
+    "uid": "loki"
+   },
+   "gridPos": {
+    "h": 8,
+    "w": 24,
+    "x": 0,
+    "y": 33
+   },
+   "targets": [
+    {
+     "expr": "{k8s_namespace_name=\"$env\", k8s_container_name=\"api\"} |~ \"(?i)(error|warn|exception|traceback)\"",
+     "refId": "A",
+     "queryType": "range",
+     "maxLines": 200
+    }
+   ],
+   "options": {
+    "showTime": true,
+    "wrapLogMessage": true,
+    "enableLogDetails": true,
+    "prettifyLogMessage": false,
+    "sortOrder": "Descending",
+    "dedupStrategy": "none",
+    "enableInfiniteScrolling": false
+   },
+   "id": 18
+  },
+  {
+   "type": "logs",
+   "title": "Усі логи сервісу (без проб)",
+   "description": "Проби відсікає OTel-агент ще до сховища, тут додатковий фільтр про всяк випадок.",
+   "datasource": {
+    "type": "loki",
+    "uid": "loki"
+   },
+   "gridPos": {
+    "h": 8,
+    "w": 24,
+    "x": 0,
+    "y": 41
+   },
+   "targets": [
+    {
+     "expr": "{k8s_namespace_name=\"$env\", k8s_container_name=\"api\"} !~ \"(GET|HEAD) /(healthz|readyz|metrics)\"",
+     "refId": "A",
+     "queryType": "range",
+     "maxLines": 200
+    }
+   ],
+   "options": {
+    "showTime": true,
+    "wrapLogMessage": true,
+    "enableLogDetails": true,
+    "prettifyLogMessage": false,
+    "sortOrder": "Descending",
+    "dedupStrategy": "none",
+    "enableInfiniteScrolling": false
+   },
+   "id": 19
+  },
+  {
+   "type": "row",
+   "title": "Від чого залежить: база даних",
+   "collapsed": false,
+   "gridPos": {
+    "h": 1,
+    "w": 24,
+    "x": 0,
+    "y": 49
+   },
+   "panels": [],
+   "id": 20
+  },
+  {
+   "type": "timeseries",
+   "title": "Затримка запитів до Postgres p95",
+   "description": "Клієнтські спани сервісу (SQL). Якщо росте разом із затримкою API, винна база.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "h": 7,
+    "w": 12,
+    "x": 0,
+    "y": 50
+   },
+   "targets": [
+    {
+     "expr": "histogram_quantile(0.95, sum by (le) (rate(duration_milliseconds_bucket{service_name=\"demo-api\",span_kind=\"SPAN_KIND_CLIENT\",k8s_namespace_name=\"$env\"}[5m])))",
+     "legendFormat": "p95 БД",
+     "refId": "A"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "ms",
+     "custom": {
+      "lineWidth": 2,
+      "fillOpacity": 12,
+      "showPoints": "never",
+      "spanNulls": true,
+      "stacking": {
+       "mode": "none",
+       "group": "A"
+      }
+     },
+     "min": 0
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "table",
+     "placement": "bottom",
+     "calcs": [
+      "lastNotNull",
+      "max"
+     ]
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "id": 21
+  },
+  {
+   "type": "timeseries",
+   "title": "Запити до БД/с",
+   "description": "Які SQL-операції виконує сервіс.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "h": 7,
+    "w": 12,
+    "x": 12,
+    "y": 50
+   },
+   "targets": [
+    {
+     "expr": "sum by (span_name) (rate(calls_total{service_name=\"demo-api\",span_kind=\"SPAN_KIND_CLIENT\",k8s_namespace_name=\"$env\"}[5m]))",
+     "legendFormat": "{{span_name}}",
+     "refId": "A"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "reqps",
+     "custom": {
+      "lineWidth": 2,
+      "fillOpacity": 12,
+      "showPoints": "never",
+      "spanNulls": true,
+      "stacking": {
+       "mode": "none",
+       "group": "A"
+      }
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "table",
+     "placement": "bottom",
+     "calcs": [
+      "lastNotNull",
+      "max"
+     ]
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "id": 22
+  },
+  {
+   "type": "row",
+   "title": "Чи не тісно: насичення (USE)",
+   "collapsed": false,
+   "gridPos": {
+    "h": 1,
+    "w": 24,
+    "x": 0,
+    "y": 57
+   },
+   "panels": [],
+   "id": 23
+  },
+  {
+   "type": "timeseries",
+   "title": "CPU подів проти запиту",
+   "description": "Використання CPU.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "h": 7,
+    "w": 8,
+    "x": 0,
+    "y": 58
+   },
+   "targets": [
+    {
+     "expr": "sum by (pod) (rate(container_cpu_usage_seconds_total{namespace=\"$env\",container=\"api\"}[2m]))",
+     "legendFormat": "{{pod}}",
+     "refId": "A"
+    },
+    {
+     "expr": "sum(kube_pod_container_resource_requests{namespace=\"$env\",container=\"api\",resource=\"cpu\"}) / count(kube_pod_container_resource_requests{namespace=\"$env\",container=\"api\",resource=\"cpu\"})",
+     "legendFormat": "запит",
+     "refId": "B"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "cores",
+     "custom": {
+      "lineWidth": 2,
+      "fillOpacity": 12,
+      "showPoints": "never",
+      "spanNulls": true,
+      "stacking": {
+       "mode": "none",
+       "group": "A"
+      }
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "запит"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "orange"
+        }
+       },
+       {
+        "id": "custom.lineStyle",
+        "value": {
+         "fill": "dash",
+         "dash": [
+          10,
+          10
+         ]
+        }
+       },
+       {
+        "id": "custom.fillOpacity",
+        "value": 0
+       },
+       {
+        "id": "custom.lineWidth",
+        "value": 1
+       },
+       {
+        "id": "custom.showPoints",
+        "value": "never"
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "legend": {
+     "displayMode": "table",
+     "placement": "bottom",
+     "calcs": [
+      "lastNotNull",
+      "max"
+     ]
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "id": 24
+  },
+  {
+   "type": "timeseries",
+   "title": "Пам'ять подів проти ліміту",
+   "description": "Working set. Наближення до ліміту = ризик OOMKill.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "h": 7,
+    "w": 8,
+    "x": 8,
+    "y": 58
+   },
+   "targets": [
+    {
+     "expr": "sum by (pod) (container_memory_working_set_bytes{namespace=\"$env\",container=\"api\"})",
+     "legendFormat": "{{pod}}",
+     "refId": "A"
+    },
+    {
+     "expr": "max(kube_pod_container_resource_limits{namespace=\"$env\",container=\"api\",resource=\"memory\"})",
+     "legendFormat": "ліміт",
+     "refId": "B"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "bytes",
+     "custom": {
+      "lineWidth": 2,
+      "fillOpacity": 12,
+      "showPoints": "never",
+      "spanNulls": true,
+      "stacking": {
+       "mode": "none",
+       "group": "A"
+      }
+     }
+    },
+    "overrides": [
+     {
+      "matcher": {
+       "id": "byName",
+       "options": "ліміт"
+      },
+      "properties": [
+       {
+        "id": "color",
+        "value": {
+         "mode": "fixed",
+         "fixedColor": "red"
+        }
+       },
+       {
+        "id": "custom.lineStyle",
+        "value": {
+         "fill": "dash",
+         "dash": [
+          10,
+          10
+         ]
+        }
+       },
+       {
+        "id": "custom.fillOpacity",
+        "value": 0
+       },
+       {
+        "id": "custom.lineWidth",
+        "value": 1
+       },
+       {
+        "id": "custom.showPoints",
+        "value": "never"
+       }
+      ]
+     }
+    ]
+   },
+   "options": {
+    "legend": {
+     "displayMode": "table",
+     "placement": "bottom",
+     "calcs": [
+      "lastNotNull",
+      "max"
+     ]
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "id": 25
+  },
+  {
+   "type": "timeseries",
+   "title": "Рестарти й репліки",
+   "description": "Стрибок рестартів = падіння або OOM.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "h": 7,
+    "w": 8,
+    "x": 16,
+    "y": 58
+   },
+   "targets": [
+    {
+     "expr": "sum(kube_pod_container_status_restarts_total{namespace=\"$env\",container=\"api\"})",
+     "legendFormat": "рестарти (сума)",
+     "refId": "A"
+    },
+    {
+     "expr": "sum(kube_pod_container_status_ready{namespace=\"$env\",container=\"api\"})",
+     "legendFormat": "готові репліки",
+     "refId": "B"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "custom": {
+      "lineWidth": 2,
+      "fillOpacity": 12,
+      "showPoints": "never",
+      "spanNulls": true,
+      "stacking": {
+       "mode": "none",
+       "group": "A"
+      }
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "table",
+     "placement": "bottom",
+     "calcs": [
+      "lastNotNull",
+      "max"
+     ]
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "id": 26
+  }
+ ],
+ "links": [
+  {
+   "type": "dashboards",
+   "tags": [
+    "sre"
+   ],
+   "asDropdown": false,
+   "title": "SRE",
+   "icon": "bolt",
+   "includeVars": true,
+   "keepTime": true
+  },
+  {
+   "type": "dashboards",
+   "tags": [
+    "platform"
+   ],
+   "asDropdown": false,
+   "title": "Platform",
+   "icon": "cloud",
+   "includeVars": true,
+   "keepTime": true
+  }
+ ],
+ "annotations": {
+  "list": [
+   {
+    "builtIn": 1,
+    "datasource": {
+     "type": "grafana",
+     "uid": "-- Grafana --"
+    },
+    "enable": true,
+    "hide": true,
+    "iconColor": "rgba(0, 211, 255, 1)",
+    "name": "Annotations & Alerts",
+    "type": "dashboard"
+   },
+   {
+    "name": "Алерти що спрацювали",
+    "datasource": {
+     "type": "prometheus",
+     "uid": "prometheus"
+    },
+    "enable": true,
+    "iconColor": "red",
+    "expr": "ALERTS{alertstate=\"firing\",alertname=~\"ErrorBudget.*|LatencySLO.*\"}",
+    "titleFormat": "{{alertname}}",
+    "textFormat": "{{service_name}} {{k8s_namespace_name}}",
+    "step": "30s"
+   }
+  ]
+ }
+}

@@ -187,6 +187,7 @@ func main() {
 			{"slo-rules", "k8s/manifests/observability/slo-rules.yaml", []string{"kps"}},
 			{"otel-podmonitor", "k8s/manifests/observability/otel-podmonitor.yaml", []string{"kps", "otel-operator"}},
 			{"secret-store", "k8s/base/clustersecretstore.yaml", []string{"external-secrets"}},
+			{"loadgen", "k8s/manifests/observability/loadgen.yaml", []string{"kps"}},
 		}
 		crRes := map[string][]pulumi.Resource{}
 		for _, cr := range crs {
@@ -209,6 +210,30 @@ func main() {
 					return gerr
 				}
 				crRes[cr.name] = append(crRes[cr.name], g)
+			}
+		}
+
+		// ---- Дашборди як код: k8s/dashboards/<Папка>/<uid>.json → ConfigMap із міткою grafana_dashboard ----
+		dashFiles, derr := filepath.Glob(filepath.Join(root, "k8s/dashboards/*/*.json"))
+		if derr != nil {
+			return derr
+		}
+		for _, f := range dashFiles {
+			body, rerr := os.ReadFile(f)
+			if rerr != nil {
+				return rerr
+			}
+			folder := filepath.Base(filepath.Dir(f))
+			uid := strings.TrimSuffix(filepath.Base(f), ".json")
+			if _, err = corev1.NewConfigMap(ctx, "dash-"+uid, &corev1.ConfigMapArgs{
+				Metadata: &metav1.ObjectMetaArgs{
+					Name: pulumi.String("dash-" + uid), Namespace: pulumi.String("observability"),
+					Labels:      pulumi.StringMap{"grafana_dashboard": pulumi.String("1")},
+					Annotations: pulumi.StringMap{"grafana_folder": pulumi.String(folder)},
+				},
+				Data: pulumi.StringMap{uid + ".json": pulumi.String(string(body))},
+			}, p, pulumi.DependsOn([]pulumi.Resource{rel["kps"]})); err != nil {
+				return err
 			}
 		}
 
@@ -282,8 +307,9 @@ func main() {
 
 		// demo-api в трьох середовищах з паритетом: один чарт, різниться лише env/replicas
 		for env, replicas := range map[string]int{"dev": 1, "stage": 2, "prod": 2} {
+			errRate := map[string]string{"dev": "0", "stage": "0.008", "prod": "0"}[env]
 			vals := pulumi.Map{
-				"env": pulumi.String(env), "replicas": pulumi.Int(replicas),
+				"env": pulumi.String(env), "replicas": pulumi.Int(replicas), "errorRate": pulumi.String(errRate),
 				"image": pulumi.Map{"repository": data.EcrDemoURL, "tag": pulumi.String("v1")},
 				"db":    pulumi.Map{"host": data.RdsEndpoint, "secretKey": secretName},
 			}

@@ -21,7 +21,7 @@ for i in $(seq 1 80); do curl -s -o /dev/null localhost:18090/items; done
 P=$(pf observability svc/kps-prometheus 19091:9090); PIDS+=("$P"); sleep 25
 c=$(curl -s localhost:19091/api/v1/query --data-urlencode 'query=sum(calls_total{service_name="demo-api",span_kind="SPAN_KIND_SERVER"})' | jq -r '.data.result[0].value[1] // "none"')
 [ "$c" != "none" ] && awk "BEGIN{exit !($c>0)}" && ok "spanmetrics calls_total=$c" || bad "spanmetrics" "calls_total=$c"
-a=$(curl -s localhost:19091/api/v1/rules | jq -r '[.data.groups[].rules[]|select(.name|test("DemoApiErrorBudget"))]|length')
+a=$(curl -s localhost:19091/api/v1/rules | jq -r '[.data.groups[].rules[]|select(.name|test("ErrorBudget(Fast|Slow)Burn"))]|length')
 [ "$a" = "2" ] && ok "burn-rate алерти завантажені (2)" || bad "алерти" "$a"
 
 # Tempo: трейс demo-api

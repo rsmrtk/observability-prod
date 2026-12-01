@@ -10,8 +10,8 @@ spec:
   image: otel/opentelemetry-collector-contrib:0.164.0
   serviceAccount: otel-agent
   resources:
-    requests: {cpu: 50m, memory: 128Mi}
-    limits: {memory: 256Mi}
+    requests: {cpu: 50m, memory: 192Mi}
+    limits: {memory: 512Mi}
   env:
     - name: K8S_NODE_NAME
       valueFrom: {fieldRef: {fieldPath: spec.nodeName}}
@@ -48,6 +48,15 @@ spec:
       resource/node:
         attributes:
           - {key: k8s.cluster.name, value: prod-sim, action: upsert}
+      # Гігієна логів: шум відсікаємо тут, до мережі й сховища (дешевше, ніж фільтрувати в Grafana).
+      # 1) access-логи kubelet-проб і скрейпів, 2) платформні namespace-и без ознак проблеми.
+      # Застосунки (demo-*, mlflow, airflow) шиплять усе; решта лише рядки з error/warn/fail.
+      filter/noise:
+        error_mode: ignore
+        logs:
+          log_record:
+            - 'IsMatch(body, "(GET|HEAD) /(healthz|readyz|livez|metrics)")'
+            - 'not IsMatch(resource.attributes["k8s.namespace.name"], "^(demo-.*|mlflow|airflow)$") and not IsMatch(body, "(?i)(error|fatal|panic|warn|fail)")'
       batch: {}
     exporters:
       otlp/gateway:
@@ -61,4 +70,4 @@ spec:
       pipelines:
         traces:  {receivers: [otlp], processors: [memory_limiter, k8sattributes, resource/node, batch], exporters: [otlp/gateway]}
         metrics: {receivers: [otlp, kubeletstats, hostmetrics], processors: [memory_limiter, k8sattributes, resource/node, batch], exporters: [otlp/gateway]}
-        logs:    {receivers: [otlp, filelog], processors: [memory_limiter, k8sattributes, resource/node, batch], exporters: [otlp/gateway]}
+        logs:    {receivers: [otlp, filelog], processors: [memory_limiter, k8sattributes, resource/node, filter/noise, batch], exporters: [otlp/gateway]}

@@ -1,0 +1,31 @@
+# Генератор трафіку: без нього дашборди порожні. Б'є по demo-api в усіх трьох середовищах
+# із різною інтенсивністю й записом у БД. Помилки задаються ERROR_RATE самого сервісу.
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: loadgen, namespace: observability, labels: {app: loadgen}}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: loadgen}}
+  template:
+    metadata: {labels: {app: loadgen}}
+    spec:
+      securityContext: {runAsNonRoot: true, runAsUser: 1000, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: load
+          image: public.ecr.aws/docker/library/busybox:1.37
+          command: ["sh", "-c"]
+          args:
+            - |
+              # dev ~2 rps, stage ~5 rps, prod ~10 rps; кожні ~20 запитів один запис
+              i=0
+              while true; do
+                i=$((i+1))
+                for e in prod prod prod prod stage stage dev; do
+                  wget -q -T2 -O /dev/null "http://demo-api.demo-$e.svc/items" 2>/dev/null &
+                done
+                [ $((i % 20)) -eq 0 ] && wget -q -T2 -O /dev/null --post-data="" "http://demo-api.demo-prod.svc/items/load-$i" 2>/dev/null &
+                sleep 0.7
+                wait
+              done
+          resources: {requests: {cpu: 20m, memory: 24Mi}, limits: {memory: 64Mi}}
+          securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}

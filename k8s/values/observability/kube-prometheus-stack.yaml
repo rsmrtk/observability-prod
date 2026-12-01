@@ -5,7 +5,7 @@ prometheus:
   prometheusSpec:
     enableRemoteWriteReceiver: true
     enableFeatures: [exemplar-storage]
-    retention: 24h
+    retention: 3d   # правила SLO рахують вікно 24h, тож потрібно більше доби
     ruleSelectorNilUsesHelmValues: false
     serviceMonitorSelectorNilUsesHelmValues: false
     podMonitorSelectorNilUsesHelmValues: false
@@ -20,9 +20,19 @@ prometheus:
 alertmanager:
   alertmanagerSpec:
     resources: {requests: {cpu: 20m, memory: 64Mi}}
+# 26 типових дашбордів kube-prometheus-stack вимкнено: замість них 4 власні за ієрархією
+# SLO → сервіс → (трейси, логи) → платформа (k8s/dashboards). Типові правила й алерти лишаються.
 grafana:
+  defaultDashboardsEnabled: false
+  grafana.ini:
+    dashboards:
+      default_home_dashboard_path: /tmp/dashboards/SRE/slo-overview.json
   sidecar:
-    dashboards: {enabled: true, searchNamespace: ALL}
+    dashboards:
+      enabled: true
+      searchNamespace: ALL
+      folderAnnotation: grafana_folder
+      provider: {foldersFromFilesStructure: true, allowUiUpdates: false}
   additionalDataSources:
     - name: Tempo
       uid: tempo
@@ -40,7 +50,7 @@ grafana:
       url: http://loki.observability:3100
       jsonData:
         derivedFields:
-          - {name: trace_id, matcherRegex: '"trace_id":"(\w+)"', url: '$${__value.raw}', datasourceUid: tempo}
+          - {name: trace_id, matcherRegex: 'trace_id=(\w+)', url: '$${__value.raw}', datasourceUid: tempo}
 kubeEtcd: {enabled: false}
 kubeControllerManager: {enabled: false}
 kubeScheduler: {enabled: false}
