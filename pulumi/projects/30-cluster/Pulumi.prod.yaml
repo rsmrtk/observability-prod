@@ -3,7 +3,7 @@ config:
   prod-sim-cluster:base: {name: prod-sim, region: eu-north-1, env: prod, owner: me, org: organization}
   prod-sim-cluster:cluster:
     k8sVersion: "1.34"
-    adminCidr: 45.89.90.183/32 # приклад: скрипт make підставляє твій поточний IP
+    adminCidr: 45.89.89.240/32 # приклад: скрипт make підставляє твій поточний IP
     nodeTypes: [m7i-flex.large]
     capacityType: SPOT
     min: 2
